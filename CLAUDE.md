@@ -19,3 +19,11 @@ Jeu publié avec GitHub Pages depuis la racine de `main`. Les fichiers à la rac
 - Code dans `manager/` (`engine.js` moteur, `game.html` interface). `cdl-manager/` à la racine est généré : ne pas le modifier à la main.
 - Effectifs de la saison dans `manager/data-2027.json` (pas dans `source/`). Noms générés et règles viennent de `source/content/content.json`.
 - Après un changement : `node manager/build.mjs`, puis vérifier une saison complète.
+
+## CDL Manager 2 (refonte façon Esports Manager 2026)
+
+- Code dans `manager2/` : `engine.js` (moteur, testable avec Node), `game.html` (interface), `live-map.js` et `live-ui.js` (centre de match). Publié dans `cdl-manager-v2/` (généré).
+- Effectifs partagés avec la V1 : `manager/data-2027.json`.
+- Après un changement : `node manager2/build.mjs`, simuler une saison complète avec le moteur, puis vérifier la page dans un navigateur.
+- Sauvegarde sous la clé `cdl-manager2-save-1` : séparée de la V1.
+
