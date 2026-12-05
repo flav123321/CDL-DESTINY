@@ -1,7 +1,7 @@
 // Construit CDL Manager.
 // - dist/play.html : la page seule (pour un aperçu ou un Artifact)
 // - ../cdl-manager/ : la version web installable, publiée avec le reste du site
-// Utilise les équipes de CDL Destiny (source/content/content.json) et ses polices.
+// Effectifs : manager/data-2027.json (saison CDL 2027). Noms générés et règles : CDL Destiny (source/content/content.json).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,8 @@ const repo = path.resolve(here, "..");
 const rd = f => fs.readFileSync(path.join(repo, f), "utf8");
 
 const content = JSON.parse(rd("source/content/content.json"));
-const data = { teams: content.teams, names: content.names, rules: content.rules, revision: content.revision };
+const season = JSON.parse(rd("manager/data-2027.json"));
+const data = { teams: season.teams, names: content.names, rules: content.rules, revision: content.revision, season: season.season };
 
 const faces = [["Big Shoulders Display", "big-shoulders-display", [800, 900]], ["Barlow", "barlow", [400, 500, 600, 700]], ["IBM Plex Mono", "ibm-plex-mono", [400, 500]]];
 const fonts = faces.flatMap(([fam, file, ws]) => ws.map(w => {

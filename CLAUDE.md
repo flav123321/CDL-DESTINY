@@ -14,3 +14,8 @@ Jeu publié avec GitHub Pages depuis la racine de `main`. Les fichiers à la rac
 - Ne pas modifier `source/` pour un autre jeu : CDL Destiny garde son propre moteur.
 - Chaque jeu a un `id` unique dans `jeu.json` : il sépare sauvegardes et caches sur le même site.
 
+## CDL Manager
+
+- Code dans `manager/` (`engine.js` moteur, `game.html` interface). `cdl-manager/` à la racine est généré : ne pas le modifier à la main.
+- Effectifs de la saison dans `manager/data-2027.json` (pas dans `source/`). Noms générés et règles viennent de `source/content/content.json`.
+- Après un changement : `node manager/build.mjs`, puis vérifier une saison complète.

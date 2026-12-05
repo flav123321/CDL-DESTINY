@@ -21,14 +21,14 @@ const ROLE_W = {
   AR: { aim: .3, move: .15, sense: .35, mental: .2 },
   Flex: { aim: .27, move: .25, sense: .28, mental: .2 },
 };
-const MODES = { HP: "Hardpoint", SND: "Recherche et Destruction", OVL: "Overload", CTRL: "Contrôle" };
-// Pool de maps CDL 2026 (Black Ops 7), tel qu'en fin de saison (Stage IV).
+const MODES = { HP: "Hardpoint", SND: "Recherche et Destruction", HJK: "Hijack" };
+// Pool de maps CDL 2027 (Modern Warfare 4), Competitive Settings V1.0.
 const MAPS = {
-  HP: ["Colossus", "Den", "Scar", "Sake", "Gridlock", "Hacienda"],
-  SND: ["Den", "Raid", "Gridlock", "Fringe", "Sake", "Hacienda"],
-  OVL: ["Den", "Exposure", "Scar", "Gridlock"],
+  HP: ["Lithium", "Lotus", "Munition", "Reactor U92", "Rooftops", "Sentry"],
+  SND: ["Coal", "Lotus", "Munition", "Reactor U92", "Rooftops", "Silkworm"],
+  HJK: ["Lithium", "Lotus", "Munition"],
 };
-const SERIES_MODES = ["HP", "SND", "OVL", "HP", "SND", "OVL", "HP", "SND", "OVL"];
+const SERIES_MODES = ["HP", "SND", "HJK", "HP", "SND", "HJK", "HP", "SND", "HJK"];
 const TACTICS = {
   agressif: { label: "Agressif", att: 1.6, def: 0.2, rate: 1.25 },
   equilibre: { label: "Équilibré", att: 0.8, def: 0.8, rate: 1 },
@@ -110,7 +110,7 @@ function createPlayer(S, o) {
 function newGame(data, opts) {
   DATA = data;
   const S = {
-    v: 1, season: 2027, step: 0, week: 0, manager: opts.managerName || "Manager",
+    v: 2, season: 2027, step: 0, week: 0, manager: opts.managerName || "Manager",
     userTeam: null, teams: {}, players: {}, order: [], chOrder: [],
     standings: {}, history: [], news: [], inbox: [], results: [], bracket: null,
     training: "strat", tactic: "equilibre", finances: null, board: 60, objective: null,
@@ -153,6 +153,20 @@ function newGame(data, opts) {
 }
 
 function setData(d) { DATA = d; }
+// Anciennes sauvegardes (saison 2026) : Overload devient Hijack.
+function migrate(S) {
+  if (!S || S.v >= 2) return S;
+  const walk = o => {
+    if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { if (o[i] === "OVL") o[i] = "HJK"; else if (o[i] && typeof o[i] === "object") walk(o[i]); } return; }
+    for (const k of Object.keys(o)) {
+      let v = o[k];
+      if (v === "OVL") v = o[k] = "HJK";
+      if (k === "OVL") { o.HJK = v; delete o.OVL; }
+      if (v && typeof v === "object") walk(v);
+    }
+  };
+  walk(S); S.v = 2; return S;
+}
 
 /* ---------- Calendrier ---------- */
 function roundRobin(ids) {
@@ -282,18 +296,20 @@ const PLANS = {
     equilibre: { label: "Jeu par défaut", desc: "Les joueurs se répartissent sur la carte pour prendre des infos avant de converger." },
     prudent: { label: "Jeu lent", desc: "On joue la montre en défense, on attaque tard. Fort en défense et en retake." },
   },
-  OVL: {
-    agressif: { label: "Push direct", desc: "Le porteur fonce vers le but, toute l'équipe pousse devant. Rapide mais exposé." },
-    equilibre: { label: "Escorte de l'engin", desc: "Deux joueurs protègent le porteur. Le porteur meurt moins souvent." },
-    prudent: { label: "Contrôle du milieu", desc: "On tient le centre et on défend son but. Fort en défense." },
+  HJK: {
+    agressif: { label: "Push direct", desc: "Le porteur du Data Spike fonce vers la Comm Station, toute l'équipe pousse devant. Rapide mais exposé." },
+    equilibre: { label: "Escorte du Spike", desc: "Deux joueurs protègent le porteur. Le porteur meurt moins souvent." },
+    prudent: { label: "Interception", desc: "On tient le centre et on coupe la route vers sa Comm Station. Fort en défense." },
   },
 };
+// Forme du jour sur une map : assez d'écart pour qu'une équipe plus faible puisse surprendre.
+function mapSpread() { const r = DATA && DATA.rules && DATA.rules.simulation; return (r && r.mapSpread) || 9; }
 function aiTactic(S, tid) { return wpick(Object.keys(TACTICS), k => k === "equilibre" ? 3 : 1.4); }
 function createMapSim(S, mode, mapName, ids, tactics) {
   const side = i => {
     const ps = starters(S, ids[i]);
     return {
-      id: ids[i], tag: S.teams[ids[i]].tag, rating: teamRating(S, ids[i]) + gauss() * 3.2, tac: tactics[i],
+      id: ids[i], tag: S.teams[ids[i]].tag, rating: teamRating(S, ids[i]) + gauss() * mapSpread(), tac: tactics[i],
       players: ps.map(p => ({ id: p.id, name: p.name, role: p.role, r: effRating(p), dead: 0, k: 0, d: 0, obj: 0, alive: true })),
       timeouts: 0,
     };
@@ -304,7 +320,7 @@ function createMapSim(S, mode, mapName, ids, tactics) {
   };
   if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, rot: 6, limit: 900 });
   if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, site: "A", first: ri(14, 30), target: 6, planter: null, fb: false });
-  if (mode === "OVL") Object.assign(sim, { x: 50, holder: -1, carrier: null, pause: 6, target: 8, limit: 600 });
+  if (mode === "HJK") Object.assign(sim, { x: 50, holder: -1, carrier: null, pause: 6, target: 8, limit: 600 });
   if (mode === "SND") resetRound(sim);
   return sim;
 }
@@ -345,7 +361,7 @@ function fight(sim, defSide) {
   let kills = 0;
   for (let i = 0; i < n; i++) {
     const vs = aliveOf(L); if (!vs.length) break;
-    // En Overload, le porteur est souvent la cible ; l'escorte le protège.
+    // En Hijack, le porteur du Spike est souvent la cible ; l'escorte le protège.
     // En direct, la victime est de préférence l'adversaire le plus proche du tireur sur la carte.
     let v = sim.near && R() < .85 ? sim.near(killer.id, vs) : pick(vs);
     const car = vs.find(p => p.id === sim.carrier);
@@ -368,9 +384,9 @@ function kill(sim, k, v, ws) {
   k.k++; v.d++; v.alive = false; v.dead = sim.t;
   ev(sim, "kill", `${k.name} élimine ${v.name}`, { side: ws, killer: k.id, victim: v.id });
   if (sim.mode === "SND" && !sim.fb) { sim.fb = true; ev(sim, "obj", `Premier sang pour ${k.name}.`, { side: ws }); }
-  if (sim.mode === "OVL" && v.id === sim.carrier) {
+  if (sim.mode === "HJK" && v.id === sim.carrier) {
     sim.carrier = null; sim.holder = -1;
-    ev(sim, "obj", `${v.name} tombe avec l'engin !`, { side: ws });
+    ev(sim, "obj", `${v.name} tombe avec le Data Spike !`, { side: ws });
   }
 }
 function respawn(sim) {
@@ -392,7 +408,7 @@ function stepMap(sim) {
   for (const i of [0, 1]) sim.mom[i] *= .985;
   if (sim.mode === "HP") stepHP(sim);
   else if (sim.mode === "SND") stepSND(sim);
-  else stepOVL(sim);
+  else stepHJK(sim);
 }
 function finishMap(sim, w) {
   sim.done = true; sim.winner = w;
@@ -459,8 +475,8 @@ function stepSND(sim) {
     sim.round++; sim.att = 1 - sim.att; resetRound(sim);
   }
 }
-function stepOVL(sim) {
-  // Overload (simplifié) : un seul engin au centre. L'équipe qui le tient avance vers le but adverse.
+function stepHJK(sim) {
+  // Hijack (simplifié) : un seul Data Spike au centre. L'équipe qui le tient le pousse vers la Comm Station adverse.
   // x va de 0 (but de l'équipe 0, à gauche) à 100 (but de l'équipe 1, à droite).
   respawn(sim);
   if (sim.pause > 0) { sim.pause--; return; }
@@ -469,7 +485,7 @@ function stepOVL(sim) {
     const w = fight(sim, def);
     if (w >= 0 && w !== sim.holder && aliveOf(sim.sides[w]).length) {
       const c = wpick(aliveOf(sim.sides[w]), p => p.role === "SMG" ? 2 : p.role === "Flex" ? 1.5 : 1);
-      ev(sim, "obj", sim.holder < 0 ? `${c.name} (${sim.sides[w].tag}) récupère l'engin.` : `${c.name} reprend l'engin pour ${sim.sides[w].tag} !`, { side: w });
+      ev(sim, "obj", sim.holder < 0 ? `${c.name} (${sim.sides[w].tag}) récupère le Data Spike.` : `${c.name} reprend le Data Spike pour ${sim.sides[w].tag} !`, { side: w });
       sim.holder = w; sim.carrier = c.id;
     }
   }
@@ -481,7 +497,7 @@ function stepOVL(sim) {
       const c = sim.sides[w].players.find(p => p.id === sim.carrier);
       if (c) c.obj++;
       sim.score[w]++;
-      ev(sim, "round", `BUT de ${c ? c.name : sim.sides[w].tag} pour ${sim.sides[w].tag} ! ${sim.score[0]}-${sim.score[1]}.`, { side: w });
+      ev(sim, "round", `Spike livré par ${c ? c.name : sim.sides[w].tag} pour ${sim.sides[w].tag} ! ${sim.score[0]}-${sim.score[1]}.`, { side: w });
       if (sim.score[w] >= sim.target) return finishMap(sim, w);
       sim.x = 50; sim.holder = -1; sim.carrier = null; sim.pause = 6;
       for (const sd of sim.sides) for (const p of sd.players) p.alive = true;
@@ -1085,7 +1101,7 @@ function flag(code) {
 }
 
 const API = {
-  setData, newGame, advance, nextSeason, userPair, newSeries, recordMap, createMapSim, stepMap, runMap, setTactic, timeout, aiTactic,
+  setData, migrate, newGame, advance, nextSeason, userPair, newSeries, recordMap, createMapSim, stepMap, runMap, setTactic, timeout, aiTactic,
   teamRating, effRating, starters, roleCheck, ovr, pOvr, salaryDemand, marketValue, askingFee, interest, makeOffer, negotiate, release, releaseCost,
   setRole, swapStarter, moveInRoster, marketList, qualTable, pointsTable, weeklyIncome, payroll, answer, pendingChoices, fmtMoney, flag,
   seasonDelta, movers, ROLES, MODES, TACTICS, PLANS, TRAINING, WEEKS_PER_SEASON, aliveOf,

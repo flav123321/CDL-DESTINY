@@ -1,0 +1,473 @@
+{
+ "season": 2027,
+ "game": "Modern Warfare 4",
+ "updatedAt": "2026-12-05",
+ "note": "Effectifs CDL 2027 au Kickoff Classic. Les notes sont une estimation pour le jeu.",
+ "teams": {
+  "cdl": [
+   {
+    "id": "OPT",
+    "name": "OpTic Texas",
+    "tag": "OPT",
+    "prestige": 95,
+    "color": "#93C83E",
+    "players": [
+     {
+      "name": "Shotzzy",
+      "rating": 92,
+      "nat": "US"
+     },
+     {
+      "name": "Dashy",
+      "rating": 91,
+      "nat": "CA"
+     },
+     {
+      "name": "Mercules",
+      "rating": 89,
+      "nat": "US"
+     },
+     {
+      "name": "Huke",
+      "rating": 88,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "FAZ",
+    "name": "FaZe Vegas",
+    "tag": "FAZ",
+    "prestige": 94,
+    "color": "#E2231A",
+    "players": [
+     {
+      "name": "Simp",
+      "rating": 90,
+      "nat": "US"
+     },
+     {
+      "name": "Scrap",
+      "rating": 91,
+      "nat": "US"
+     },
+     {
+      "name": "HyDra",
+      "rating": 90,
+      "nat": "FR"
+     },
+     {
+      "name": "Alluka",
+      "rating": 82,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "PAR",
+    "name": "Paris Gentle Mates",
+    "tag": "PGM",
+    "prestige": 90,
+    "color": "#F25CA8",
+    "players": [
+     {
+      "name": "Drazah",
+      "rating": 87,
+      "nat": "US"
+     },
+     {
+      "name": "04",
+      "rating": 86,
+      "nat": "US"
+     },
+     {
+      "name": "Abuzah",
+      "rating": 85,
+      "nat": "BE"
+     },
+     {
+      "name": "JoeDeceives",
+      "rating": 82,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "RYD",
+    "name": "Riyadh Falcons",
+    "tag": "RYD",
+    "prestige": 86,
+    "color": "#00A651",
+    "players": [
+     {
+      "name": "Cellium",
+      "rating": 90,
+      "nat": "US"
+     },
+     {
+      "name": "KiSMET",
+      "rating": 84,
+      "nat": "US"
+     },
+     {
+      "name": "Kremp",
+      "rating": 80,
+      "nat": "US"
+     },
+     {
+      "name": "Sib",
+      "rating": 79,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "LAT",
+    "name": "Los Angeles Thieves",
+    "tag": "LAT",
+    "prestige": 84,
+    "color": "#E8112D",
+    "players": [
+     {
+      "name": "aBeZy",
+      "rating": 89,
+      "nat": "US"
+     },
+     {
+      "name": "Envoy",
+      "rating": 85,
+      "nat": "US"
+     },
+     {
+      "name": "Ghosty",
+      "rating": 83,
+      "nat": "US"
+     },
+     {
+      "name": "DK",
+      "rating": 79,
+      "nat": "GB"
+     }
+    ]
+   },
+   {
+    "id": "TOR",
+    "name": "Toronto KOI",
+    "tag": "KOI",
+    "prestige": 80,
+    "color": "#3F63E0",
+    "players": [
+     {
+      "name": "CleanX",
+      "rating": 85,
+      "nat": "DK"
+     },
+     {
+      "name": "Kips",
+      "rating": 83,
+      "nat": "US"
+     },
+     {
+      "name": "RenKoR",
+      "rating": 81,
+      "nat": "ES"
+     },
+     {
+      "name": "Ethan",
+      "rating": 77,
+      "nat": "GB"
+     }
+    ]
+   },
+   {
+    "id": "C9N",
+    "name": "Cloud9 New York",
+    "tag": "C9",
+    "prestige": 79,
+    "color": "#00AEEF",
+    "players": [
+     {
+      "name": "Pred",
+      "rating": 88,
+      "nat": "AU"
+     },
+     {
+      "name": "Insight",
+      "rating": 82,
+      "nat": "GB"
+     },
+     {
+      "name": "Cammy",
+      "rating": 81,
+      "nat": "CA"
+     },
+     {
+      "name": "Lurqxx",
+      "rating": 77,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "BOS",
+    "name": "M80 Boston",
+    "tag": "M80",
+    "prestige": 76,
+    "color": "#F26A21",
+    "players": [
+     {
+      "name": "Neptune",
+      "rating": 85,
+      "nat": "US"
+     },
+     {
+      "name": "Nium",
+      "rating": 84,
+      "nat": "US"
+     },
+     {
+      "name": "Estreal",
+      "rating": 82,
+      "nat": "US"
+     },
+     {
+      "name": "Nastie",
+      "rating": 79,
+      "nat": "GB"
+     }
+    ]
+   },
+   {
+    "id": "MIA",
+    "name": "Miami Heretics",
+    "tag": "MIA",
+    "prestige": 74,
+    "color": "#FFC400",
+    "players": [
+     {
+      "name": "SupeR",
+      "rating": 83,
+      "nat": "ES"
+     },
+     {
+      "name": "Snoopy",
+      "rating": 81,
+      "nat": "MX"
+     },
+     {
+      "name": "MettalZ",
+      "rating": 80,
+      "nat": "ES"
+     },
+     {
+      "name": "ReeaL",
+      "rating": 80,
+      "nat": "ES"
+     }
+    ]
+   },
+   {
+    "id": "HOU",
+    "name": "Houston Empire",
+    "tag": "HOU",
+    "prestige": 72,
+    "color": "#C8102E",
+    "players": [
+     {
+      "name": "Abe",
+      "rating": 83,
+      "nat": "US"
+     },
+     {
+      "name": "Prolute",
+      "rating": 80,
+      "nat": "US"
+     },
+     {
+      "name": "TJHaLy",
+      "rating": 79,
+      "nat": "US"
+     },
+     {
+      "name": "Spart",
+      "rating": 78,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "VAN",
+    "name": "Vancouver Surge",
+    "tag": "VAN",
+    "prestige": 68,
+    "color": "#00B2A9",
+    "players": [
+     {
+      "name": "Nemensions",
+      "rating": 80,
+      "nat": "US"
+     },
+     {
+      "name": "Vik",
+      "rating": 79,
+      "nat": "US"
+     },
+     {
+      "name": "Wevy",
+      "rating": 79,
+      "nat": "US"
+     },
+     {
+      "name": "Mamba",
+      "rating": 78,
+      "nat": "US"
+     }
+    ]
+   },
+   {
+    "id": "CAR",
+    "name": "Carolina Royal Ravens",
+    "tag": "CAR",
+    "prestige": 66,
+    "color": "#1C5DAB",
+    "players": [
+     {
+      "name": "Skyz",
+      "rating": 83,
+      "nat": "US"
+     },
+     {
+      "name": "Owakening",
+      "rating": 79,
+      "nat": "US"
+     },
+     {
+      "name": "Renegade",
+      "rating": 78,
+      "nat": "US"
+     },
+     {
+      "name": "Nejra",
+      "rating": 76,
+      "nat": "PR"
+     }
+    ]
+   }
+  ],
+  "challengers": [
+   {
+    "id": "NFA",
+    "name": "Nightfall Academy",
+    "prestige": 40,
+    "color": "#7A5CD6",
+    "tag": "NFA"
+   },
+   {
+    "id": "EMB",
+    "name": "Ember GG",
+    "prestige": 36,
+    "color": "#E0632A",
+    "tag": "EMB"
+   },
+   {
+    "id": "RFT",
+    "name": "Rift Seven",
+    "prestige": 38,
+    "color": "#2BB5A0",
+    "tag": "R7"
+   },
+   {
+    "id": "CLD",
+    "name": "Cold Front",
+    "prestige": 34,
+    "color": "#6FB7E9",
+    "tag": "CF"
+   },
+   {
+    "id": "NOI",
+    "name": "Noir Esports",
+    "prestige": 35,
+    "color": "#B9B4AE",
+    "tag": "NOI"
+   },
+   {
+    "id": "STA",
+    "name": "Static",
+    "prestige": 32,
+    "color": "#D9C531",
+    "tag": "STA"
+   },
+   {
+    "id": "VNT",
+    "name": "Vanta Gaming",
+    "prestige": 37,
+    "color": "#A34FC2",
+    "tag": "VNT"
+   },
+   {
+    "id": "KIL",
+    "name": "Kilo Squad",
+    "prestige": 33,
+    "color": "#7FA04A",
+    "tag": "KIL"
+   }
+  ],
+  "freeAgents": [
+   {
+    "name": "Exnid",
+    "rating": 80,
+    "nat": "SA"
+   },
+   {
+    "name": "Afro",
+    "rating": 80,
+    "nat": "GB"
+   },
+   {
+    "name": "Purj",
+    "rating": 80,
+    "nat": "US"
+   },
+   {
+    "name": "Standy",
+    "rating": 78,
+    "nat": "US"
+   },
+   {
+    "name": "Exceed",
+    "rating": 76,
+    "nat": "US"
+   },
+   {
+    "name": "Encourage",
+    "rating": 76,
+    "nat": "US"
+   },
+   {
+    "name": "Hide",
+    "rating": 76,
+    "nat": "US"
+   },
+   {
+    "name": "Noysii",
+    "rating": 76,
+    "nat": "US"
+   },
+   {
+    "name": "Nero",
+    "rating": 79,
+    "nat": "US"
+   },
+   {
+    "name": "Craze",
+    "rating": 78,
+    "nat": "US"
+   },
+   {
+    "name": "Lunarz",
+    "rating": 76,
+    "nat": "US"
+   }
+  ]
+ }
+}

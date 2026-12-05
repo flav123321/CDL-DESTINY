@@ -246,7 +246,7 @@ const ui = { tab: "accueil", mk: "fa", mkRole: "all", comp: "cdl", sheet: null, 
 
 /* ---------- Sauvegarde ---------- */
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-function loadSave() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function loadSave() { try { const s = localStorage.getItem(KEY); return s ? E.migrate(JSON.parse(s)) : null; } catch (e) { return null; } }
 function clearSave() { try { localStorage.removeItem(KEY); } catch (e) {} }
 
 /* ---------- Outils ---------- */
@@ -427,7 +427,7 @@ function vWeekPlan() {
       <p class="note">${esc(E.TRAINING[S.training].desc)}</p>
       <span class="lab">Tactique de base en match</span>
       <div class="chips">${Object.entries(E.TACTICS).map(([k, v]) => `<button class="chip" data-act="tac" data-v="${k}" aria-pressed="${S.tactic === k}">${v.label}</button>`).join("")}</div>
-      <p class="note">Hardpoint : ${esc(E.PLANS.HP[S.tactic].label)} · S&D : ${esc(E.PLANS.SND[S.tactic].label)} · Overload : ${esc(E.PLANS.OVL[S.tactic].label)}. Tu peux changer de plan avant chaque map et pendant le match.</p>
+      <p class="note">Hardpoint : ${esc(E.PLANS.HP[S.tactic].label)} · S&D : ${esc(E.PLANS.SND[S.tactic].label)} · Hijack : ${esc(E.PLANS.HJK[S.tactic].label)}. Tu peux changer de plan avant chaque map et pendant le match.</p>
     </div></section>`;
 }
 function vInbox() {
@@ -732,7 +732,7 @@ const ACT = {
   },
   import: () => {
     const v = ($("#imp").value || "").trim();
-    try { const s = JSON.parse(decodeURIComponent(escape(atob(v)))); if (!s.teams || !s.players) throw 0; S = s; save(); ui.tab = "accueil"; render(); toast("Partie chargée."); }
+    try { const s = JSON.parse(decodeURIComponent(escape(atob(v)))); if (!s.teams || !s.players) throw 0; S = E.migrate(s); save(); ui.tab = "accueil"; render(); toast("Partie chargée."); }
     catch (e) { toast("Ce code n'est pas valide."); }
   },
   newgame: () => { if (S && !S.over && ui.tab === "finances") { ui.confirm = "newgame"; render(); return; } clearSave(); S = null; ui.team = null; render(); },
@@ -838,7 +838,7 @@ function layoutFor(map) {
   lay.hills = []; for (let i = 0; i < 5; i++) lay.hills.push(snap(lay, 26 + r() * 48, 10 + r() * 40));
   lay.sites = { A: snap(lay, 50 + (r() - .5) * 14, 13), B: snap(lay, 50 + (r() - .5) * 14, 47) };
   lay.spawns = [[0, 1, 2, 3].map(k => snap(lay, 4 + (k % 2) * 3, 21 + k * 6)), [0, 1, 2, 3].map(k => snap(lay, 96 - (k % 2) * 3, 21 + k * 6))];
-  // Couloir de l'engin en Overload, d'un but à l'autre en contournant les bâtiments.
+  // Couloir du Data Spike en Hijack, d'une Comm Station à l'autre en contournant les bâtiments.
   const lane = [{ x: 3, y: 30 }].concat(astar(lay, { x: 3, y: 30 }, { x: 97, y: 30 }));
   const cum = [0]; for (let i = 1; i < lane.length; i++) cum.push(cum[i - 1] + Math.hypot(lane[i].x - lane[i - 1].x, lane[i].y - lane[i - 1].y));
   lay.lane = lane; lay.laneCum = cum;
@@ -899,7 +899,7 @@ function wantPos(L, d) {
     const deep = tac === "prudent" ? 6 : 0;
     return { entry: [add(lay.sites.B, back * (4 + deep)), 3], support: [add(lay.sites.A, back * (4 + deep)), 3], flank: [{ x: 50 + back * (8 + deep), y: 30 }, 5], long: [{ x: 50 + back * (14 + deep), y: 30 }, 4] }[slot];
   }
-  // Overload
+  // Hijack
   const dev = lanePoint(lay, sim.x), fwd = -back;
   if (sim.pause > 0) return [lay.spawns[si][d.k], 2];
   if (sim.holder === si) {
@@ -989,13 +989,13 @@ function moveDots(dt) {
   const L = ui.match, sim = L.sim, lay = L.layout;
   const gdt = L.paused ? 0 : dt * GS_PER_SEC * L.speed;
   const now = sim.t + L.acc, key = stateKey(sim);
-  const dev = sim.mode === "OVL" ? lanePoint(lay, sim.x) : null;
+  const dev = sim.mode === "HJK" ? lanePoint(lay, sim.x) : null;
   sim.sides.forEach((s, si) => s.players.forEach(p => {
     const d = L.dots[p.id];
     if (!p.alive) { d.alive = false; return; }
     if (!d.alive) { const sp = lay.spawns[si][d.k]; d.x = sp.x; d.y = sp.y; d.alive = true; d.path = []; d.key = ""; d.hit = 0; }
     const ox = d.x, oy = d.y;
-    if (sim.mode === "OVL" && sim.carrier === p.id) {
+    if (sim.mode === "HJK" && sim.carrier === p.id) {
       const dist = Math.hypot(dev.x - d.x, dev.y - d.y), st = Math.min(dist, RUN * 2 * gdt + .001);
       if (dist > 0) { d.x += (dev.x - d.x) / dist * st; d.y += (dev.y - d.y) / dist * st; }
       d.path = [];
@@ -1250,7 +1250,7 @@ function endMap() {
 }
 function timeStr(sim) {
   if (sim.mode === "HP") { const s = Math.max(0, sim.limit - sim.t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
-  if (sim.mode === "OVL") { const s = Math.max(0, sim.limit - sim.t); return sim.t > sim.limit ? "Prolongation" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  if (sim.mode === "HJK") { const s = Math.max(0, sim.limit - sim.t); return sim.t > sim.limit ? "Prolongation" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
   return `Manche ${sim.round + 1} · ${sim.rt}s`;
 }
 function updateLive() {
@@ -1260,7 +1260,7 @@ function updateLive() {
   $("#mtime").textContent = timeStr(sim);
   let extra = "";
   if (sim.mode === "SND") extra = `Attaque : ${esc(T(sim.sides[sim.att].id).tag)} · en vie ${E.aliveOf(sim.sides[0]).length}v${E.aliveOf(sim.sides[1]).length}`;
-  if (sim.mode === "OVL") { const c = sim.carrier && sim.sides[sim.holder] && sim.sides[sim.holder].players.find(p => p.id === sim.carrier); extra = c ? `Engin porté par ${esc(c.name)} (${esc(T(sim.sides[sim.holder].id).tag)})` : "Engin au sol"; }
+  if (sim.mode === "HJK") { const c = sim.carrier && sim.sides[sim.holder] && sim.sides[sim.holder].players.find(p => p.id === sim.carrier); extra = c ? `Spike porté par ${esc(c.name)} (${esc(T(sim.sides[sim.holder].id).tag)})` : "Spike au sol"; }
   if (sim.mode === "HP") extra = sim.holder >= 0 ? `Colline tenue par ${esc(T(sim.sides[sim.holder].id).tag)}` : "Colline libre";
   $("#mextra").textContent = extra;
   const [ca, cb] = L.colors;
@@ -1268,7 +1268,7 @@ function updateLive() {
   const to = $("#mto"); if (to) { const left = 2 - sim.sides[me].timeouts; to.textContent = `Temps mort (${left})`; to.disabled = left <= 0; }
 }
 /* Tableau des scores : K, D, +/-, K/D et objectif du mode, pour la map ou toute la série. */
-const OBJ_LABEL = { HP: "Colline", SND: "Bombe", OVL: "Buts" };
+const OBJ_LABEL = { HP: "Colline", SND: "Bombe", HJK: "Livraisons" };
 function scoreboard() {
   const L = ui.match, sim = L.sim, ser = L.ser, tabMap = L.sbTab === "map";
   const [ca, cb] = L.colors;
@@ -1288,7 +1288,7 @@ function scoreboard() {
       <table><thead><tr><th>Joueur</th><th class="n">K</th><th class="n">D</th><th class="n">+/-</th><th class="n">K/D</th>${tabMap ? `<th class="n">${OBJ_LABEL[sim.mode]}</th>` : ""}</tr></thead>
       <tbody>${rows.map(r => {
         const dead = tabMap && L.phase === "map" && !r.p.alive;
-        const tagx = sim.mode === "OVL" && sim.carrier === r.p.id ? ' <span class="carry" title="Porte l\'engin">◆</span>' : sim.mode === "SND" && sim.planter === r.p.id && sim.planted ? ' <span class="carry" title="A posé la bombe">●</span>' : "";
+        const tagx = sim.mode === "HJK" && sim.carrier === r.p.id ? ' <span class="carry" title="Porte le Data Spike">◆</span>' : sim.mode === "SND" && sim.planter === r.p.id && sim.planted ? ' <span class="carry" title="A posé la bombe">●</span>' : "";
         return `<tr class="${i === L.side ? "me" : ""} ${dead ? "dead" : ""}"><td><span class="rl">${esc(r.p.role)}</span>${esc(r.p.name)}${tagx}</td><td class="n">${r.k}</td><td class="n">${r.d}</td><td class="n ${r.k - r.d >= 0 ? "win" : "loss"}">${r.k - r.d > 0 ? "+" : ""}${r.k - r.d}</td><td class="n">${kd(r.k, r.d)}</td>${tabMap ? `<td class="n">${fmtObj(r.obj)}</td>` : ""}</tr>`;
       }).join("")}</tbody>
       <tfoot><tr><td>Équipe</td><td class="n">${total[0]}</td><td class="n">${total[1]}</td><td class="n">${total[0] - total[1] > 0 ? "+" : ""}${total[0] - total[1]}</td><td class="n">${kd(total[0], total[1])}</td>${tabMap ? "<td></td>" : ""}</tr></tfoot></table>
@@ -1367,7 +1367,7 @@ const LIVE = {
 
 /* ---------- Démarrage ---------- */
 function start(data) {
-  if (data && data.S) S = data.S; else S = loadSave();
+  if (data && data.S) S = E.migrate(data.S); else S = loadSave();
   render();
 }
 if (window.claude && window.claude.hot) window.claude.hot.snapshot(() => ({ S }));
