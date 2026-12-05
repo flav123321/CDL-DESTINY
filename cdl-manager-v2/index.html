@@ -546,10 +546,62 @@ tr.div td{background:#000!important;font:700 italic 13px/1 var(--display);text-t
   .face.xl{width:92px;height:92px}
 }
 @media (max-width:520px){.banner h1{font-size:28px}.nm-t b{font-size:19px}.nm-vs{font-size:28px}}
+/* ---------- PC : grand écran, souris, clavier ---------- */
+.kbd-help{display:none}
+@media (hover:hover) and (pointer:fine) and (min-width:1121px){
+  .kbd-help{display:grid;place-items:center;width:40px;font:800 italic 20px/1 var(--display);color:var(--dim);border-left:1px solid #222}
+  .kbd-help:hover{color:#fff;background:#111}
+}
+.ptip{position:fixed;z-index:120;width:320px;padding:12px;background:#000;border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 3px var(--team);pointer-events:none}
+.ptip .pt-top{display:flex;gap:10px;align-items:flex-start}
+.ptip b{display:block;font:800 italic 20px/1.05 var(--display);text-transform:uppercase}
+.ptip small{display:block;color:var(--dim);font-size:12.5px}
+.ptip .face.lg{width:64px;height:64px}
+.ctx{position:fixed;z-index:130;min-width:230px;background:#000;border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.6);padding:4px 0}
+.ctx-h{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.ctx-h b{font:800 italic 16px/1 var(--display);text-transform:uppercase}
+.ctx button{display:block;width:100%;padding:8px 14px;font-size:14px}
+.ctx button:hover{background:var(--team);color:var(--team-ink)}
+.ctx button.danger{color:#ff7a72}.ctx button.danger:hover{background:#3a1416;color:#ffb3ad}
+.overlay.center{justify-content:center;align-items:center;z-index:110}
+.modal{width:min(760px,94vw);max-height:88vh;overflow:auto;background:var(--panel);border:1px solid var(--line2)}
+.modal>.ph{display:flex;align-items:center;gap:10px;padding:0 10px 0 0;background:#000;border-bottom:2px solid var(--team);min-height:44px}
+.modal>.ph h3{align-self:stretch;display:flex;align-items:center;padding:0 28px 0 14px;background:var(--team);color:var(--team-ink);clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);font-size:19px}
+.kcols{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px;padding:10px 18px 18px}
+.kcols h4{font:800 italic 15px/1 var(--display);text-transform:uppercase;color:var(--team);margin:14px 0 6px}
+.krow{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+kbd{display:inline-block;min-width:24px;padding:2px 6px;background:var(--panel3);border:1px solid var(--line2);border-bottom-width:3px;font:700 12.5px/1.3 var(--body);text-align:center;color:var(--fg)}
+@media (max-width:700px){.kcols{grid-template-columns:1fr}}
+@media (min-width:1600px){
+  .main{max-width:1780px;padding:22px 32px 48px}
+  .tabs{margin:0 -32px 18px;padding:0 32px}
+  .dnext{grid-column:span 6;order:1}.dobj{grid-column:span 3;order:2}.dfin{grid-column:span 3;order:3}
+  .dstand{grid-column:span 4;grid-row:span 2;order:4}.dmsg{grid-column:span 4;order:5}.dform{grid-column:span 4;order:6}
+  .dplayers{grid-column:span 8;order:7}.dnews{grid-column:span 12;order:8}
+  .dplayers .pgrid{grid-template-columns:1fr 1fr}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+  .lbody{max-width:1880px;grid-template-columns:minmax(0,1fr) 420px;padding:14px 20px}
+}
+/* Fiche joueur sur PC : grande fenêtre centrée en deux colonnes */
+@media (min-width:1200px){
+  .overlay:has(.psheet){justify-content:center;align-items:center}
+  .psheet{width:min(1240px,94vw);height:min(92vh,1000px);border:1px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .psheet .sb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .psheet .sb>*{margin:0!important;min-width:0}
+  .psheet .sb>.phero,.psheet .sb>.statt,.psheet .sb>.g3f{grid-column:1/-1}
+  .psheet .sb>.phero{margin:-16px -16px 0!important}
+  .psheet .sb>.grid.g2{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+}
+/* Centre de match : la carte remplit la hauteur de l'écran sans dépasser */
+@media (min-width:1121px){
+  .lbody>div:first-child{max-width:calc((100vh - 210px) * 5 / 3 + 2px);width:100%;justify-self:center}
+}
 </style>
 
 <div id="app"></div>
 <div id="ov"></div>
+<div id="tip" class="ptip" hidden></div>
+<div id="ctx" class="ctx" hidden></div>
 <div id="lv"></div>
 <div id="toast"></div>
 
@@ -2248,6 +2300,107 @@ function face(p, cls) {
     <ellipse cx="30" cy="25" rx="9.5" ry="11" fill="#3a404b"/><path d="M19 24C19 14 41 14 41 24" fill="none" stroke="#0b0d11" stroke-width="3"/>
     <rect x="16.5" y="21" width="5" height="9" rx="2" fill="#0b0d11"/><path d="M19 30C19 35 22 37 26 37" fill="none" stroke="#0b0d11" stroke-width="1.6"/></svg></span>`;
 }
+/* ---------- Appli PC (installation de la page comme une application) ---------- */
+let installEv = null;
+const isApp = () => (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEv = e; if (typeof render === "function") try { render(); } catch (x) {} });
+window.addEventListener("appinstalled", () => { installEv = null; toast("CDL Manager est installé : lance-le depuis le menu Démarrer ou le bureau."); });
+function installBlock(compact) {
+  if (isApp()) return compact ? "" : `<p>Tu joues déjà dans l'appli CDL Manager.</p>`;
+  if (location.protocol === "file:") return compact ? "" : `<p class="dim">L'installation marche depuis le site en ligne.</p>`;
+  if (installEv) return `<button class="btn pri" data-act="installApp">Installer l'appli sur ce PC</button>${compact ? "" : `<p class="dim" style="margin-top:8px">Le jeu s'ouvrira dans sa propre fenêtre, avec une icône dans le menu Démarrer et sur le bureau. Ta partie et tes images restent les mêmes.</p>`}`;
+  return compact ? "" : `<p>Pour avoir le jeu dans sa propre fenêtre :</p>
+    <p class="dim" style="margin-top:6px"><b>Chrome</b> : clique sur l'icône d'installation à droite de la barre d'adresse (un écran avec une flèche), ou menu ⋮, puis « Caster, enregistrer et partager », puis « Installer la page en tant qu'application ».</p>
+    <p class="dim" style="margin-top:6px"><b>Edge</b> : menu …, puis « Applications », puis « Installer ce site en tant qu'application ».</p>
+    <p class="dim" style="margin-top:6px">Ta partie et tes images restent les mêmes dans l'appli.</p>`;
+}
+/* ---------- Clavier et souris (PC) ---------- */
+const KEYS_NAV = { a: "home", m: "inbox", e: "squad", t: "tactics", c: "comp", l: "calendar", r: "market", b: "club", o: "options" };
+const KEYS_NAV_INV = Object.fromEntries(Object.entries(KEYS_NAV).map(([k, v]) => [v, k.toUpperCase()]));
+const HOVER = window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+function vHelp() {
+  const row = (k, t) => `<div class="krow"><span>${k.split("+").map(x => `<kbd>${x}</kbd>`).join(" + ")}</span><span>${t}</span></div>`;
+  return `<div class="overlay center" data-act="closeHelp" data-self="1"><div class="modal" role="dialog" aria-label="Raccourcis clavier">
+    <div class="ph"><h3>Raccourcis clavier</h3><button class="close right" data-act="closeHelp" aria-label="Fermer">×</button></div>
+    <div class="kcols"><div><h4>Partout</h4>${row("Espace", "Continuer")}${row("Échap", "Fermer la fiche ou ce panneau")}${row("?", "Afficher cette aide")}
+      <h4>Menus</h4>${Object.entries(KEYS_NAV).map(([k, v]) => row(k.toUpperCase(), (NAV.find(x => x[0] === v) || [, v])[1])).join("")}</div>
+      <div><h4>Fiche joueur</h4>${row("←", "Joueur précédent")}${row("→", "Joueur suivant")}
+      <h4>Match en direct</h4>${row("Espace", "Pause ou reprise")}${row("1", "Vitesse x1")}${row("2", "Vitesse x2")}${row("3", "Vitesse x4")}${row("4", "Vitesse x10")}${row("T", "Temps mort")}
+      <h4>Souris</h4><div class="krow"><span>Survol d'un joueur</span><span>Mini-fiche</span></div><div class="krow"><span>Clic droit sur un joueur</span><span>Actions rapides</span></div></div></div>
+  </div></div>`;
+}
+function playerList() { // ordre de navigation ←/→ dans les fiches
+  const sh = ui.sheet; if (!sh || sh.kind !== "player") return [];
+  const p = P(sh.id); const t = p && p.teamId && S.teams[p.teamId];
+  return t ? t.roster.slice() : [sh.id];
+}
+function tipHtml(p) {
+  const n = E.note(p), t = p.teamId ? T(p.teamId) : null, h = (p.hist || []).map(x => x.r);
+  return `<div class="pt-top">${face(p, "lg")}<div class="grow"><b>${fl(p.nat)}${esc(p.name)}</b><small>${E.ROLES[p.role].long}${p.igl ? ", IGL" : ""}, ${p.age} ans</small>
+    <div class="row" style="gap:6px;margin-top:6px">${t ? crest(t.id, "sm") + `<span class="dim">${esc(t.name)}</span>` : '<span class="dim">Agent libre</span>'}</div></div><span class="note" style="background:${acol(n)}">${n.toFixed(1)}</span></div>
+    <div class="pc-attrs" style="margin-top:10px">${KEY_ATTRS(p).map(([k, l]) => `<div><b style="color:${acol(p.a[k])}">${Math.round(p.a[k])}</b><span>${l}</span></div>`).join("")}</div>
+    <div class="row" style="margin-top:8px"><span class="dim" style="font-size:12.5px">${p.ss.series ? `K/D ${kd(p.ss.k, p.ss.d)}, ${p.ss.mvp} MVP` : "Pas encore joué cette saison"}</span><span class="right">${spark(h, { w: 90, h: 24, min: 4, max: 9, color: h.length ? rcol(h[h.length - 1]) : "var(--dim)" })}</span></div>`;
+}
+let tipTimer = 0, tipFor = null;
+function hideTip() { clearTimeout(tipTimer); tipFor = null; const t = $("#tip"); if (t) t.hidden = true; }
+function placeFloat(el, x, y) {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.min(window.innerWidth - w - 10, x + 16) + "px";
+  el.style.top = Math.min(window.innerHeight - h - 10, y + 14) + "px";
+}
+function hideCtx() { const c = $("#ctx"); if (c) c.hidden = true; }
+function showCtx(pid, x, y) {
+  const p = P(pid); if (!p) return;
+  const mine = p.teamId === S.userTeam, c = $("#ctx");
+  const items = [[`openPlayer`, `Voir la fiche de ${esc(p.name)}`, `data-id="${p.id}"`]];
+  if (mine) {
+    if (!p.igl) items.push(["setIgl", "Nommer IGL", `data-id="${p.id}"`]);
+    for (const [r, def] of Object.entries(E.ROLES)) if (r !== p.role) items.push(["setRole", `Rôle : ${esc(def.long)}`, `data-id="${p.id}" data-r="${r}"`]);
+    items.push(["release", "Libérer le joueur", `data-id="${p.id}"`, "danger"]);
+  } else items.push(["offerFor", p.teamId ? "Préparer une offre" : "Proposer un contrat", `data-id="${p.id}"`]);
+  c.innerHTML = `<div class="ctx-h">${face(p, "xs")}<b>${esc(p.name)}</b></div>` + items.map(([a, l, at, cls]) => `<button data-act="${a}" ${at} class="${cls || ""}">${l}</button>`).join("");
+  c.hidden = false; placeFloat(c, x - 16, y - 14);
+}
+function onKey(e) {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === "Escape") { hideCtx(); hideTip(); if (ui.help) { ui.help = false; renderOverlay(); return; } if (ui.sheet) { ui.sheet = null; renderOverlay(); return; } if (ui.msg && ui.view === "inbox") { ui.msg = null; render(); } return; }
+  if (ui.live && $("#lv")) { // match en direct
+    const L = ui.live;
+    if (k === " " && L.phase === "map") { e.preventDefault(); window.LIVE.lvPause(); }
+    else if (["1", "2", "3", "4"].includes(k) && L.phase === "map") window.LIVE.lvSpeed({ v: [1, 2, 4, 10][Number(k) - 1] });
+    else if ((k === "t" || k === "T") && L.phase === "map") window.LIVE.lvTimeout();
+    return;
+  }
+  if (!S) return;
+  if (k === "?") { ui.help = !ui.help; renderOverlay(); return; }
+  if (ui.sheet && ui.sheet.kind === "player" && (k === "ArrowLeft" || k === "ArrowRight")) {
+    const list = playerList(), i = list.indexOf(ui.sheet.id); if (i < 0 || list.length < 2) return;
+    ui.offer = null; ui.sheet.id = list[(i + (k === "ArrowRight" ? 1 : list.length - 1)) % list.length]; renderOverlay(); return;
+  }
+  if (ui.sheet || ui.help) return;
+  if (k === " " || k === "Enter") { if (tag === "button" && k === "Enter") return; e.preventDefault(); const g = $(".top .go"); if (g && !g.disabled) g.click(); return; }
+  const v = KEYS_NAV[k.toLowerCase()];
+  if (v) { nav(v); }
+}
+document.addEventListener("keydown", onKey);
+document.addEventListener("mouseover", e => {
+  if (!HOVER || !S) return;
+  const el = e.target.closest("[data-act=openPlayer]");
+  if (!el) { if (tipFor && !e.target.closest("#tip")) hideTip(); return; }
+  if (tipFor === el.dataset.id) return;
+  hideTip(); tipFor = el.dataset.id;
+  tipTimer = setTimeout(() => { const p = P(tipFor), t = $("#tip"); if (!p || !t || !$("#ctx").hidden) return; t.innerHTML = tipHtml(p); t.hidden = false; placeFloat(t, ui.mx || 0, ui.my || 0); }, 380);
+});
+document.addEventListener("mousemove", e => { ui.mx = e.clientX; ui.my = e.clientY; const t = $("#tip"); if (t && !t.hidden) placeFloat(t, e.clientX, e.clientY); }, { passive: true });
+document.addEventListener("contextmenu", e => {
+  if (!S) return;
+  const el = e.target.closest("[data-act=openPlayer]"); if (!el) { hideCtx(); return; }
+  e.preventDefault(); hideTip(); showCtx(el.dataset.id, e.clientX, e.clientY);
+});
+document.addEventListener("click", e => { if (!e.target.closest("#ctx")) hideCtx(); else setTimeout(hideCtx, 0); }, true);
+window.addEventListener("scroll", () => { hideCtx(); hideTip(); }, { passive: true });
 // Réduit une image choisie sur le téléphone avant de la garder.
 /* ---------- Pack d'images : import groupé, enregistrement et chargement en un fichier ---------- */
 const norm = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\.[a-z0-9]{2,5}$/, "").replace(/[^a-z0-9]/g, "");
@@ -2269,9 +2422,54 @@ async function storeImage(file, kind, id) {
   const url = await shrinkImage(file, kind === "team" ? 160 : 180, kind !== "team");
   (kind === "team" ? IMG.teams : IMG.players)[id] = url;
 }
+// Équipe désignée par un nom de dossier (« OpTic Texas », « OPT »…).
+function teamOfFolder(name) {
+  const n = norm(name); if (!n) return null;
+  const teams = Object.values(S.teams);
+  return teams.find(t => [t.id, t.tag, t.name].some(v => norm(v) === n)) || teams.find(t => norm(t.name).length >= 4 && (n.includes(norm(t.name)) || norm(t.name).includes(n))) || null;
+}
+// Avec un dossier : le sous-dossier donne l'équipe. Un fichier au pseudo d'un joueur devient sa photo ;
+// le fichier au nom de l'équipe (ou « logo »), ou sinon la seule image restante du dossier, devient le logo.
+function planFolder(files) {
+  const groups = new Map(), loose = [];
+  for (const f of files) {
+    const parts = (f.webkitRelativePath || "").split("/");
+    const team = parts.length >= 2 ? teamOfFolder(parts[parts.length - 2]) : null;
+    if (!team) { loose.push(f); continue; }
+    if (!groups.has(team.id)) groups.set(team.id, []);
+    groups.get(team.id).push(f);
+  }
+  const plan = [], left = [];
+  for (const [tid, list] of groups) {
+    const t = S.teams[tid], roster = (t.roster || []).map(id => S.players[id]).filter(Boolean);
+    const rest = [];
+    for (const f of list) {
+      const n = norm(f.name);
+      const p = roster.find(q => norm(q.name) === n) || roster.find(q => norm(q.name).length >= 3 && n.includes(norm(q.name)));
+      if (p) { plan.push({ f, kind: "player", id: pkey(p) }); continue; }
+      const m = matchImage(f.name);
+      if (m && m.kind === "player") { plan.push({ f, kind: "player", id: m.id }); continue; }
+      if ((m && m.kind === "team" && m.id === tid) || /logo|blason|ecusson/.test(n)) { plan.push({ f, kind: "team", id: tid }); continue; }
+      rest.push(f);
+    }
+    if (rest.length === 1 && !plan.some(x => x.kind === "team" && x.id === tid)) plan.push({ f: rest[0], kind: "team", id: tid });
+    else left.push(...rest);
+  }
+  for (const f of loose) { const m = matchImage(f.name); if (m) plan.push({ f, kind: m.kind, id: m.id }); else left.push(f); }
+  return { plan, left };
+}
 async function bulkImport(files) {
+  files = files.filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name));
+  if (!files.length) { toast("Aucune image trouvée."); return; }
   let ok = 0; const left = [];
   toast(`Import de ${files.length} image${files.length > 1 ? "s" : ""}…`);
+  const byFolder = files.some(f => (f.webkitRelativePath || "").includes("/"));
+  if (byFolder) {
+    const pl = planFolder(files);
+    for (const x of pl.plan) { try { await storeImage(x.f, x.kind, x.id); ok++; } catch (e) { left.push({ name: x.f.name, file: x.f, prev: URL.createObjectURL(x.f) }); } }
+    for (const f of pl.left) left.push({ name: (f.webkitRelativePath || f.name), file: f, prev: URL.createObjectURL(f) });
+    files = [];
+  }
   for (const f of files) {
     const m = matchImage(f.name);
     if (!m) { left.push({ name: f.name, file: f, prev: URL.createObjectURL(f) }); continue; }
@@ -2422,6 +2620,7 @@ function vStart() {
       <div class="lab">Call of Duty League · saison ${D.season} · Modern Warfare 4</div>
       <h1>CDL MANAGER</h1>
       <p class="dim" style="max-width:620px;margin-top:10px">Prends la tête d'une franchise CDL. Recrute, règle tes plans de jeu pour Hardpoint, Search &amp; Destroy et Hijack, coache tes joueurs en direct et vise les Champs.</p>
+      ${installBlock(true) ? `<div style="margin-top:14px">${installBlock(true)}</div>` : ""}
       ${has ? `<div class="row wrap" style="margin-top:16px"><button class="btn pri" data-act="continueSave">Reprendre ma partie</button><span class="dim">ou crée une nouvelle partie ci-dessous (l'ancienne sera remplacée)</span></div>` : ""}
     </section>
     <section class="grid" style="gap:10px">
@@ -2457,7 +2656,7 @@ function vShell(body) {
   const [gl, gc] = goLabel();
   const sub = S.phase === "offseason" ? "Intersaison" : ne ? `${E.eventName(S, ne)}, ${E.fmtDate(ne.date)}` : "";
   const cur = v => ui.view === v || (v === "home" && ui.view === "matchday");
-  const navBtn = ([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${cur(v)}">${l}${v === "inbox" && unread ? ` <span class="badge">${unread}</span>` : ""}</button>`;
+  const navBtn = ([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${cur(v)}" title="${l} (touche ${KEYS_NAV_INV[v] || ""})">${l}${v === "inbox" && unread ? ` <span class="badge">${unread}</span>` : ""}</button>`;
   const bn = [["home", "Accueil", "home"], ["inbox", "Messages", "mail"], ["squad", "Équipe", "team"], ["tactics", "Tactiques", "tac"], ["comp", "Compét.", "comp"], ["more", "Plus", "more"]];
   const inMore = ["calendar", "market", "club", "more", "options"].includes(ui.view);
   return `<div class="shell">
@@ -2466,6 +2665,7 @@ function vShell(body) {
       <nav class="menu" aria-label="Menu principal">${NAV.map(navBtn).join("")}</nav>
       <div class="when" title="${esc(sub)}"><b class="dl">${esc(E.fmtDate(S.date, true))}</b><b class="ds">${esc(E.fmtDate(S.date))}</b><span>${esc(sub)}</span></div>
       <span class="cash ${S.money < 0 ? "neg" : ""}" title="Trésorerie">${M(S.money)}</span>
+      <button class="kbd-help" data-act="openHelp" title="Raccourcis clavier (?)">?</button>
       <button class="go ${gc}" data-act="go">${gl}${need ? `<span class="n">${need}</span>` : ""}</button>
     </header>
     <main class="main" id="main">${body}</main>
@@ -2689,7 +2889,7 @@ function vPlayer(id) {
       <div><button class="btn pri" data-act="offer" data-id="${p.id}">Envoyer l'offre (${M(fee)} + ${M(o.salary)}/an)</button></div>
     </div></div>`;
   }
-  return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet" role="dialog" aria-label="${esc(p.name)}">
+  return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet psheet" role="dialog" aria-label="${esc(p.name)}">
     <div class="sh"><button class="close" data-act="closeSheet" aria-label="Fermer">×</button><b style="font:800 20px/1 var(--display)">${esc(p.name)}</b><span class="right">${team ? crest(team.id, "sm") : '<span class="tag">Libre</span>'}</span></div>
     <div class="sb grid" style="gap:16px">
       <div class="phero" style="--c:${esc(team ? team.color : "#8a9db1")}">
@@ -2878,7 +3078,7 @@ const slotKey = n => `${KEY}-slot-${n}`;
 function slotMeta(n) { try { const v = localStorage.getItem(slotKey(n)); if (!v) return null; const o = JSON.parse(v); return o.meta || null; } catch (e) { return null; } }
 function vOptions() {
   const tab = ui.tab.opt || "save";
-  const tabs = [["save", "Sauvegardes"], ["img", "Logos et photos"], ["game", "Réglages"], ["about", "À propos"]];
+  const tabs = [["save", "Sauvegardes"], ["img", "Logos et photos"], ["game", "Réglages"], ["app", "Appli PC"], ["about", "À propos"]];
   let body = "";
   if (tab === "save") {
     body = `<div class="grid g2">
@@ -2903,9 +3103,9 @@ function vOptions() {
     const allP = Object.values(S.players).filter(p => p.teamId && S.teams[p.teamId]).sort((a, b) => (S.teams[a.teamId].name + a.name).localeCompare(S.teams[b.teamId].name + b.name));
     const assignSel = i => `<select class="sel" data-assign="${i}"><option value="">Choisir…</option><optgroup label="Logos">${Object.values(S.teams).filter(x => S.order.includes(x.id)).map(x => `<option value="team|${esc(x.id)}">Logo ${esc(x.name)}</option>`).join("")}</optgroup>${S.order.map(id => `<optgroup label="${esc(T(id).name)}">${allP.filter(p => p.teamId === id).map(p => `<option value="player|${esc(pkey(p))}">${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}<optgroup label="Autres joueurs">${allP.filter(p => !S.order.includes(p.teamId)).map(p => `<option value="player|${esc(pkey(p))}">${esc(p.name)} (${esc(T(p.teamId).tag)})</option>`).join("")}</optgroup></select>`;
     body = `<div class="panel" style="margin-bottom:14px"><div class="ph"><h3>Pack d'images</h3><span class="right tag">${Object.keys(IMG.teams).length} logos, ${Object.keys(IMG.players).length} photos</span></div><div class="pb grid" style="gap:12px">
-        <div class="packrow"><div class="grow"><b>Tout importer d'un coup</b><small>Sélectionne toutes tes images dans ta galerie ou dans Fichiers. Le jeu les range d'après le nom du fichier : sigle ou nom de l'équipe pour un logo (OPT.png, OpTic Texas.png), pseudo pour une photo (Shotzzy.jpg).</small></div>
-          <label class="btn pri">Choisir les images<input type="file" accept="image/*" multiple data-bulk="1" hidden></label></div>
-        <div class="packrow"><div class="grow"><b>Enregistrer mon pack</b><small>Crée un seul fichier avec toutes les images déjà mises ici (CDL-images.json). Garde-le dans Fichiers.</small></div>
+        <div class="packrow"><div class="grow"><b>Tout importer d'un coup</b><small>Sur PC, choisis ton dossier CDL : chaque sous-dossier de franchise donne son logo et les photos de ses joueurs. Les photos sont reconnues au pseudo (Shotzzy.jpg) ; le logo au sigle ou au nom de l'équipe (OPT.png), ou parce que c'est la seule autre image du dossier.</small></div>
+          <div class="row wrap" style="gap:8px"><label class="btn pri">Choisir le dossier CDL<input type="file" webkitdirectory directory multiple data-bulk="1" hidden></label><label class="btn">Choisir des images<input type="file" accept="image/*" multiple data-bulk="1" hidden></label></div></div>
+        <div class="packrow"><div class="grow"><b>Enregistrer mon pack</b><small>Crée un seul fichier avec toutes les images déjà mises ici (CDL-images.json). Garde-le sur ton PC ou dans Fichiers sur iPhone.</small></div>
           <button class="btn" data-act="packExport"${packCount() ? "" : " disabled"}>Enregistrer le pack</button></div>
         <div class="packrow"><div class="grow"><b>Charger un pack</b><small>Choisis le fichier CDL-images.json : tous les logos et photos arrivent d'un coup. À faire sur chaque appareil, et dans l'appli de l'écran d'accueil si tu avais tout mis dans Safari.</small></div>
           <label class="btn">Charger le pack<input type="file" accept=".json,application/json" data-pack="1" hidden></label></div>
@@ -2919,6 +3119,9 @@ function vOptions() {
         <div class="chips" style="margin-bottom:12px">${teams.slice(0, 30).map(id => `<button class="chip" data-act="imgTeam" data-id="${id}" aria-pressed="${sel === id}">${esc(T(id).tag)}</button>`).join("")}</div>
         <div class="imggrid">${(t.roster || []).map(P).filter(Boolean).map(p => `<div class="imgcell">${face(p, "lg")}<b>${esc(p.name)}</b><div class="row wrap" style="gap:6px;justify-content:center">${pick("player", pkey(p), !!IMG.players[pkey(p)])}</div></div>`).join("") || '<p class="dim">Aucun joueur.</p>'}</div>
         <p class="dim" style="font-size:13px;margin-top:10px">Tu peux aussi changer la photo depuis la fiche d'un joueur.</p></div></div>`;
+  } else if (tab === "app") {
+    body = `<div class="grid g2"><div class="panel"><div class="ph"><h3>Installer sur le PC</h3></div><div class="pb">${installBlock(false)}</div></div>
+      <div class="panel"><div class="ph"><h3>Clavier et souris</h3></div><div class="pb grid" style="gap:10px"><p>Espace pour continuer, une lettre par menu, Échap pour fermer, clic droit sur un joueur pour les actions rapides, survol pour sa mini-fiche.</p><button class="btn" data-act="openHelp" style="justify-self:start">Voir tous les raccourcis</button></div></div></div>`;
   } else if (tab === "game") {
     const tg = (k, l, d) => `<div class="setrow"><div class="grow"><b>${l}</b><small>${d}</small></div><button class="switch" role="switch" aria-checked="${!!SET[k]}" data-act="setToggle" data-k="${k}"><i></i></button></div>`;
     body = `<div class="grid g2"><div class="panel"><div class="ph"><h3>Match en direct</h3></div><div class="pb grid" style="gap:4px">
@@ -3026,6 +3229,8 @@ function renderOverlay() {
   if (ui.sheet && ui.sheet.kind === "player") ov.innerHTML = vPlayer(ui.sheet.id);
   else if (ui.sheet && ui.sheet.kind === "series") ov.innerHTML = vSeriesSheet(ui.sheet.i);
   else ov.innerHTML = "";
+  if (ui.help) ov.innerHTML += vHelp();
+  hideTip();
 }
 function bindStart() {
   const n = $("#mname"); if (n) n.oninput = () => ui.start.name = n.value;
@@ -3124,6 +3329,10 @@ const ACT = {
   quitGame() { save(); S = null; ui.view = "home"; ui.sheet = null; render(); window.scrollTo({ top: 0 }); },
   imgTeam(d) { ui.imgTeam = d.id; render(); },
   packExport() { exportPack(); },
+  async installApp() { if (!installEv) return; installEv.prompt(); try { await installEv.userChoice; } catch (e) {} installEv = null; render(); },
+  closeHelp(d, el, ev) { if (d.self && ev.target !== el) return; ui.help = false; renderOverlay(); },
+  openHelp() { ui.help = true; renderOverlay(); },
+  offerFor(d) { ui.offer = null; openSheet({ kind: "player", id: d.id }); setTimeout(() => { const f = document.querySelector(".sheet [data-act=offSal], .sheet .offer"); if (f) f.scrollIntoView({ block: "center" }); }, 50); },
   pendDrop(d) { const x = ui.pendingImgs[Number(d.i)]; if (x) URL.revokeObjectURL(x.prev); ui.pendingImgs.splice(Number(d.i), 1); render(); },
   imgClearAll() { if (!confirm("Retirer tous les logos et toutes les photos de cet appareil ?")) return; IMG.teams = {}; IMG.players = {}; saveImg(); ui.imgReport = ""; render(); },
   imgDel(d) { if (d.kind === "team") delete IMG.teams[d.id]; else delete IMG.players[d.id]; saveImg(); render(); },
