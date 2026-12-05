@@ -495,6 +495,13 @@ tr.div td{background:#000!important;font:700 italic 13px/1 var(--display);text-t
 .pph-btn{position:absolute;left:0;right:0;bottom:0;padding:5px;background:rgba(0,0,0,.72);color:#fff;font:700 italic 13px/1 var(--display);text-transform:uppercase;text-align:center;cursor:pointer}
 .crest.img img{width:100%;height:100%;object-fit:contain;display:block}
 /* Options */
+.packrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.packrow b{display:block;font:700 italic 18px/1.1 var(--display);text-transform:uppercase}
+.packrow small{display:block;color:var(--dim);font-size:13.5px;max-width:640px;margin-top:3px}
+.pendlist{display:grid;gap:8px}
+.pend{display:flex;align-items:center;gap:10px;padding:8px;background:var(--panel2)}
+.pend img{width:56px;height:56px;object-fit:cover;flex:none;background:#000}
+.pend .sel{width:100%;margin-top:4px}
 .slot{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel2);flex-wrap:wrap}
 .slot-n{display:grid;place-items:center;width:34px;height:34px;background:var(--team);color:var(--team-ink);font:800 italic 20px/1 var(--display)}
 .slot b{display:block;font:700 italic 18px/1.1 var(--display);text-transform:uppercase}
@@ -2242,6 +2249,65 @@ function face(p, cls) {
     <rect x="16.5" y="21" width="5" height="9" rx="2" fill="#0b0d11"/><path d="M19 30C19 35 22 37 26 37" fill="none" stroke="#0b0d11" stroke-width="1.6"/></svg></span>`;
 }
 // Réduit une image choisie sur le téléphone avant de la garder.
+/* ---------- Pack d'images : import groupé, enregistrement et chargement en un fichier ---------- */
+const norm = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\.[a-z0-9]{2,5}$/, "").replace(/[^a-z0-9]/g, "");
+// Trouve à qui va une image d'après son nom de fichier : sigle ou nom d'équipe → logo ; pseudo → photo.
+function matchImage(fname) {
+  const n = norm(fname).replace(/^(logo|photo|tete|head)/, "").replace(/(logo|photo|tete|head)$/, "");
+  if (!n) return null;
+  const teams = Object.values(S.teams);
+  for (const t of teams) if ([t.id, t.tag, t.name].some(v => norm(v) === n)) return { kind: "team", id: t.id, label: `Logo ${t.name}` };
+  const players = Object.values(S.players);
+  for (const p of players) if (norm(p.name) === n) return { kind: "player", id: pkey(p), label: `Photo de ${p.name}` };
+  const hits = players.filter(p => norm(p.name).length >= 3 && n.includes(norm(p.name)));
+  if (hits.length === 1) return { kind: "player", id: pkey(hits[0]), label: `Photo de ${hits[0].name}` };
+  const th = teams.filter(t => norm(t.name).length >= 4 && n.includes(norm(t.name)));
+  if (th.length === 1) return { kind: "team", id: th[0].id, label: `Logo ${th[0].name}` };
+  return null;
+}
+async function storeImage(file, kind, id) {
+  const url = await shrinkImage(file, kind === "team" ? 160 : 180, kind !== "team");
+  (kind === "team" ? IMG.teams : IMG.players)[id] = url;
+}
+async function bulkImport(files) {
+  let ok = 0; const left = [];
+  toast(`Import de ${files.length} image${files.length > 1 ? "s" : ""}…`);
+  for (const f of files) {
+    const m = matchImage(f.name);
+    if (!m) { left.push({ name: f.name, file: f, prev: URL.createObjectURL(f) }); continue; }
+    try { await storeImage(f, m.kind, m.id); ok++; } catch (e) { left.push({ name: f.name, file: f, prev: URL.createObjectURL(f) }); }
+  }
+  const saved = saveImg();
+  ui.pendingImgs = (ui.pendingImgs || []).concat(left);
+  ui.imgReport = saved ? `${ok} image${ok > 1 ? "s" : ""} rangée${ok > 1 ? "s" : ""} automatiquement.${left.length ? ` ${left.length} à placer à la main ci-dessous.` : ""}` : "Plus assez de place sur l'appareil pour tout garder.";
+  render();
+}
+function packCount() { return Object.keys(IMG.teams).length + Object.keys(IMG.players).length; }
+async function exportPack() {
+  if (!packCount()) { toast("Aucune image à enregistrer pour l'instant."); return; }
+  const blob = new Blob([JSON.stringify({ format: "cdl-manager2-images", v: 1, teams: IMG.teams, players: IMG.players })], { type: "application/json" });
+  const name = "CDL-images.json";
+  try {
+    const f = new File([blob], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Pack d'images CDL Manager" }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function importPack(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const o = JSON.parse(r.result);
+      if (!o || o.format !== "cdl-manager2-images") throw new Error();
+      const nt = Object.keys(o.teams || {}).length, np = Object.keys(o.players || {}).length;
+      Object.assign(IMG.teams, o.teams || {}); Object.assign(IMG.players, o.players || {});
+      if (saveImg()) { ui.imgReport = `Pack chargé : ${nt} logo${nt > 1 ? "s" : ""} et ${np} photo${np > 1 ? "s" : ""}.`; toast("Pack d'images chargé."); }
+    } catch (e) { toast("Ce fichier n'est pas un pack d'images CDL Manager."); }
+    render();
+  };
+  r.readAsText(file);
+}
 function shrinkImage(file, size, square) {
   return new Promise((ok, ko) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -2833,7 +2899,21 @@ function vOptions() {
     const sel = ui.imgTeam || S.userTeam, t = T(sel);
     const teams = S.order.concat(Object.keys(S.teams).filter(id => !S.order.includes(id) && S.teams[id].roster && S.teams[id].roster.length)).filter((v, i, a) => a.indexOf(v) === i);
     const pick = (kind, id, has) => `<label class="btn sm">${has ? "Changer" : "Choisir une image"}<input type="file" accept="image/*" data-img="${kind}" data-id="${esc(id)}" hidden></label>${has ? `<button class="btn sm danger" data-act="imgDel" data-kind="${kind}" data-id="${esc(id)}">Retirer</button>` : ""}`;
-    body = `<p class="dim" style="margin-bottom:12px">Choisis des images sur ton appareil pour remplacer les écussons et les silhouettes. Elles restent sur cet appareil et ne sont pas publiées sur le site.</p>
+    const pend = ui.pendingImgs || [];
+    const allP = Object.values(S.players).filter(p => p.teamId && S.teams[p.teamId]).sort((a, b) => (S.teams[a.teamId].name + a.name).localeCompare(S.teams[b.teamId].name + b.name));
+    const assignSel = i => `<select class="sel" data-assign="${i}"><option value="">Choisir…</option><optgroup label="Logos">${Object.values(S.teams).filter(x => S.order.includes(x.id)).map(x => `<option value="team|${esc(x.id)}">Logo ${esc(x.name)}</option>`).join("")}</optgroup>${S.order.map(id => `<optgroup label="${esc(T(id).name)}">${allP.filter(p => p.teamId === id).map(p => `<option value="player|${esc(pkey(p))}">${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}<optgroup label="Autres joueurs">${allP.filter(p => !S.order.includes(p.teamId)).map(p => `<option value="player|${esc(pkey(p))}">${esc(p.name)} (${esc(T(p.teamId).tag)})</option>`).join("")}</optgroup></select>`;
+    body = `<div class="panel" style="margin-bottom:14px"><div class="ph"><h3>Pack d'images</h3><span class="right tag">${Object.keys(IMG.teams).length} logos, ${Object.keys(IMG.players).length} photos</span></div><div class="pb grid" style="gap:12px">
+        <div class="packrow"><div class="grow"><b>Tout importer d'un coup</b><small>Sélectionne toutes tes images dans ta galerie ou dans Fichiers. Le jeu les range d'après le nom du fichier : sigle ou nom de l'équipe pour un logo (OPT.png, OpTic Texas.png), pseudo pour une photo (Shotzzy.jpg).</small></div>
+          <label class="btn pri">Choisir les images<input type="file" accept="image/*" multiple data-bulk="1" hidden></label></div>
+        <div class="packrow"><div class="grow"><b>Enregistrer mon pack</b><small>Crée un seul fichier avec toutes les images déjà mises ici (CDL-images.json). Garde-le dans Fichiers.</small></div>
+          <button class="btn" data-act="packExport"${packCount() ? "" : " disabled"}>Enregistrer le pack</button></div>
+        <div class="packrow"><div class="grow"><b>Charger un pack</b><small>Choisis le fichier CDL-images.json : tous les logos et photos arrivent d'un coup. À faire sur chaque appareil, et dans l'appli de l'écran d'accueil si tu avais tout mis dans Safari.</small></div>
+          <label class="btn">Charger le pack<input type="file" accept=".json,application/json" data-pack="1" hidden></label></div>
+        ${ui.imgReport ? `<div class="answered">${esc(ui.imgReport)}</div>` : ""}
+        ${pend.length ? `<div><b style="display:block;margin-bottom:8px">Images à placer (${pend.length})</b><div class="pendlist">${pend.map((x, i) => `<div class="pend"><img src="${x.prev}" alt=""><div class="grow"><small class="dim">${esc(x.name)}</small>${assignSel(i)}</div><button class="btn sm danger" data-act="pendDrop" data-i="${i}">Ignorer</button></div>`).join("")}</div></div>` : ""}
+        ${packCount() ? `<button class="btn sm danger" data-act="imgClearAll" style="justify-self:start">Retirer toutes les images</button>` : ""}
+      </div></div>
+      <p class="dim" style="margin-bottom:12px">Les images restent sur cet appareil et ne sont pas publiées sur le site. Tu peux aussi les mettre une par une ci-dessous.</p>
       <div class="panel" style="margin-bottom:14px"><div class="ph"><h3>Logos des équipes CDL</h3></div><div class="pb"><div class="imggrid">${S.order.map(id => `<div class="imgcell">${crest(id, "xl")}<b>${esc(T(id).name)}</b><div class="row wrap" style="gap:6px;justify-content:center">${pick("team", id, !!IMG.teams[id])}</div></div>`).join("")}</div></div></div>
       <div class="panel"><div class="ph"><h3>Photos des joueurs</h3></div><div class="pb">
         <div class="chips" style="margin-bottom:12px">${teams.slice(0, 30).map(id => `<button class="chip" data-act="imgTeam" data-id="${id}" aria-pressed="${sel === id}">${esc(T(id).tag)}</button>`).join("")}</div>
@@ -3043,6 +3123,9 @@ const ACT = {
   emergency() { const p = E.emergencySign(S); if (p) { save(); toast(`${p.name} rejoint l'équipe.`); } render(); },
   quitGame() { save(); S = null; ui.view = "home"; ui.sheet = null; render(); window.scrollTo({ top: 0 }); },
   imgTeam(d) { ui.imgTeam = d.id; render(); },
+  packExport() { exportPack(); },
+  pendDrop(d) { const x = ui.pendingImgs[Number(d.i)]; if (x) URL.revokeObjectURL(x.prev); ui.pendingImgs.splice(Number(d.i), 1); render(); },
+  imgClearAll() { if (!confirm("Retirer tous les logos et toutes les photos de cet appareil ?")) return; IMG.teams = {}; IMG.players = {}; saveImg(); ui.imgReport = ""; render(); },
   imgDel(d) { if (d.kind === "team") delete IMG.teams[d.id]; else delete IMG.players[d.id]; saveImg(); render(); },
   setToggle(d) { SET[d.k] = !SET[d.k]; saveSet(); applyTeamColors(); render(); },
   setSpeed(d) { SET.speed = Number(d.v); saveSet(); render(); },
@@ -3059,6 +3142,14 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const el = e.target;
+  if (el.dataset.bulk && el.files && el.files.length) { bulkImport(Array.from(el.files)); el.value = ""; return; }
+  if (el.dataset.pack && el.files && el.files[0]) { importPack(el.files[0]); el.value = ""; return; }
+  if (el.dataset.assign != null && el.value) {
+    const i = Number(el.dataset.assign), x = (ui.pendingImgs || [])[i]; if (!x) return;
+    const [kind, id] = el.value.split("|");
+    storeImage(x.file, kind, id).then(() => { if (saveImg()) { URL.revokeObjectURL(x.prev); ui.pendingImgs.splice(i, 1); toast(kind === "team" ? "Logo placé." : "Photo placée."); } render(); }, () => toast("Image illisible."));
+    return;
+  }
   if (el.dataset.img && el.files && el.files[0]) {
     const kind = el.dataset.img, id = el.dataset.id;
     shrinkImage(el.files[0], kind === "team" ? 160 : 180, kind !== "team").then(url => {
