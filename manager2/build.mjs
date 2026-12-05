@@ -13,9 +13,10 @@ const content = JSON.parse(rd("source/content/content.json"));
 const season = JSON.parse(rd("manager/data-2027.json"));
 const data = { teams: season.teams, names: content.names, rules: content.rules, revision: content.revision, season: season.season };
 
-const faces = [["Big Shoulders Display", "big-shoulders-display", [800, 900]], ["Barlow", "barlow", [400, 500, 600, 700]], ["IBM Plex Mono", "ibm-plex-mono", [400, 500]]];
+// Polices : Barlow (texte, chiffres des tableaux) et Barlow Semi Condensed (titres, menus), comme une seule famille.
+const faces = [["Barlow", "source/web/fonts/barlow", [400, 500, 600, 700]], ["Barlow Semi Condensed", "manager2/fonts/barlow-semi-condensed", [500, 600, 700]]];
 const fonts = faces.flatMap(([fam, file, ws]) => ws.map(w => {
-  const b = fs.readFileSync(path.join(repo, `source/web/fonts/${file}-latin-${w}-normal.woff2`)).toString("base64");
+  const b = fs.readFileSync(path.join(repo, `${file}-latin-${w}-normal.woff2`)).toString("base64");
   return `@font-face{font-family:"${fam}";font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b}) format("woff2")}`;
 })).join("\n");
 const safe = s => s.replace(/<\/script/gi, "<\\/script");

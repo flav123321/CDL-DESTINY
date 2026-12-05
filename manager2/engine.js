@@ -797,12 +797,20 @@ function bestNext(L, f, c) {
   return best;
 }
 function los(L, a, b) {
-  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / .9);
-  for (let i = 1; i < n; i++) { if (L.g[cellAt(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)]) return false; }
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / .7);
+  // On ignore le premier et le dernier mètre : un joueur collé à un mur voit quand même autour de lui.
+  for (let i = 1; i < n; i++) { const t = i / n; if (t * d < 1 || (1 - t) * d < 1) continue; if (L.g[cellAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)]) return false; }
   return true;
+}
+// Un objectif ne peut pas être dans un mur : on le pousse vers la case libre la plus proche.
+function freeGoal(L, goal) {
+  if (!L.g[cellAt(goal.x, goal.y)]) return goal;
+  return snapFree(L, goal.x, goal.y);
 }
 function moveToward(L, p, goal, dist) {
   if (!goal) return;
+  goal = freeGoal(L, goal);
+  if (L.g[cellAt(p.x, p.y)]) { const f0 = snapFree(L, p.x, p.y); p.x = f0.x; p.y = f0.y; }
   let rem = dist;
   for (let guard = 0; guard < 6 && rem > 0; guard++) {
     const dd = Math.hypot(goal.x - p.x, goal.y - p.y);
@@ -999,7 +1007,19 @@ function stepMap(sim, dt) {
     if (sim.mode === "SND" && (p.id === sim.planter || p.defusing)) continue;
     const engaged = p.tgt && p.tgt.alive;
     const sp = RUN * (.85 + p.mv * .3) * (engaged ? .25 : 1);
-    moveToward(sim.L, p, goalFor(sim, s, p), sp * dt);
+    // Contact : un ennemi tout proche mais caché derrière un mur, on va le chercher au lieu de rester planté.
+    let goal = null;
+    if (!engaged) {
+      let bd = 11;
+      for (const e of sim.sides[1 - p.side].players) {
+        if (!e.alive) continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bd && !los(sim.L, p, e)) { bd = d; goal = e; }
+      }
+      if (goal) p.hunt = (p.hunt || 0) + dt; else p.hunt = 0;
+      if (goal && p.hunt > 6) { goal = null; if (p.hunt > 9) p.hunt = 0; } // ne pas courir après quelqu'un sans fin
+    }
+    moveToward(sim.L, p, goal ? { x: goal.x, y: goal.y } : goalFor(sim, s, p), sp * dt);
   }
   // Repérage et tirs
   combat(sim, dt);
@@ -1036,6 +1056,7 @@ function combat(sim, dt) {
       // Chance de repérer : la distance, la lecture de jeu du joueur, la discrétion (créativité) de la cible.
       let ch = dt * (2.4 - d / 26) * (.75 + p.iq * .5) * (e.slot === "flank" ? 1.1 - e.cr * .45 : 1);
       if (e.tgt === p) ch *= 2.2; // il me tire dessus
+      if (d < 6) ch = Math.max(ch, .9); // à bout portant, on se voit forcément
       if (R() < ch) { best = e; bd = d; }
     }
     if (best) { p.tgt = best; p.ready = p.react * (.8 + R() * .5); if (best.tgt !== p) p.surprise = true; else p.surprise = false; }
@@ -1340,7 +1361,15 @@ function playEvent(S, e, userSeries) {
     const res = { label: out.label, date: e.date, a, b, wins: ser.wins.slice(), winner: ser.winner, maps: ser.maps, mvp: ser.mvp, stats: ser.stats };
     S.results.push(res);
     if (a === S.userTeam || b === S.userTeam) { out.user = res; S.lastSeries = res; postMatchMail(S, res); }
-    else out.others.push(res);
+    else {
+      out.others.push(res);
+      // Actualités de la ligue : surprises, balayages, grosses performances.
+      const w = ser.winner, l = w === a ? b : a, sc = w === a ? ser.wins : ser.wins.slice().reverse();
+      const mvp = res.mvp && S.players[res.mvp], mst = mvp && ser.stats[res.mvp];
+      if (teamNote(S, l) - teamNote(S, w) >= 1) addNews(S, `Surprise : ${S.teams[w].name} bat ${S.teams[l].name} ${sc.join("-")}.`);
+      else if (mst && mst.k - mst.d >= 40) addNews(S, `${mvp.name} écrase la série (${mst.k} kills, ${mst.d} morts) : ${S.teams[w].tag} bat ${S.teams[l].tag} ${sc.join("-")}.`);
+      else if (sc[1] === 0 && e.type !== "qual") addNews(S, `${S.teams[w].name} balaie ${S.teams[l].name} ${sc.join("-")}.`);
+    }
     winners.push(ser.winner);
     if (e.type === "qual") {
       const w = ser.winner, l = w === a ? b : a, md = Math.abs(ser.wins[0] - ser.wins[1]);
@@ -1560,7 +1589,7 @@ const API = {
   starters, teamNote, teamRating, roleNote, note, bestRole, fightRating, salaryAsk, marketValue, buyout, interest, makeOffer, release, releaseCost,
   search, swapRoster, setRole, setCaptain, setTactic, planFor, scoutReport, setFocus, autoFocus,
   answer, pending, needsAnswer, qualTable, pointsTable, payroll, staffPool, hireStaff, fireStaff, upgradeFacility, marketingCampaign, matchRating,
-  fmtMoney, flag, seasonDelta, aliveOf, layoutFor, WEAPONS,
+  fmtMoney, flag, seasonDelta, aliveOf, layoutFor, WEAPONS, los,
   ROLES, ROLE_KEYS, ATTRS, MENTAL, MODES, MODE_SHORT, MAPS, PLANS, TRAIT, STAFF, FACILITY, CATS, SEASON_DATES,
 };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.ENGINE = API;

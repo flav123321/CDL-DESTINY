@@ -100,7 +100,7 @@ function draw() {
   const [ca, cb] = L.colors, col = i => i === 0 ? ca : cb;
   const fr = Math.max(0, Math.min(1, L.acc / STEP)); // interpolation entre deux pas
   const now = performance.now();
-  g.font = `800 ${Math.max(11, W / 45)}px "Big Shoulders Display", Impact, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = `700 ${Math.max(11, W / 45)}px "Barlow Semi Condensed", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
   if (sim.mode === "HP") {
     lay.hills.forEach((h, i) => { if (i === sim.hill) return; g.strokeStyle = "rgba(234,240,241,.13)"; g.setLineDash([3, 4]); g.lineWidth = 1; g.beginPath(); g.arc(h.x * sx, h.y * sy, 6 * sx, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = "rgba(234,240,241,.25)"; g.fillText(`P${i + 1}`, h.x * sx, h.y * sy); });
     const h = lay.hills[sim.hill];
@@ -124,7 +124,7 @@ function draw() {
     if (sim.planted) {
       const b = sim.bomb, left = Math.max(0, 45 - (sim.rt - sim.plantT)); const pulse = .5 + .5 * Math.sin(now / (left < 10 ? 70 : 160));
       g.fillStyle = `rgba(255,116,104,${.5 + pulse * .5})`; g.beginPath(); g.arc(b.x * sx, b.y * sy, 4 + pulse * 2, 0, 7); g.fill();
-      g.fillStyle = "#ff7468"; g.font = `800 ${small ? 11 : 13}px "Big Shoulders Display", sans-serif`; g.fillText(`${Math.ceil(left)}s`, b.x * sx, (b.y + 7) * sy);
+      g.fillStyle = "#ff7468"; g.font = `700 ${small ? 11 : 13}px "Barlow Semi Condensed", sans-serif`; g.fillText(`${Math.ceil(left)}s`, b.x * sx, (b.y + 7) * sy);
       if (sim.defProg > 0) ring(g, b.x * sx, b.y * sy, 11, sim.defProg / 7.5, col(1 - sim.att));
     }
   } else {
