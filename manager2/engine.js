@@ -1367,7 +1367,7 @@ function playEvent(S, e, userSeries) {
       const w = ser.winner, l = w === a ? b : a, sc = w === a ? ser.wins : ser.wins.slice().reverse();
       const mvp = res.mvp && S.players[res.mvp], mst = mvp && ser.stats[res.mvp];
       if (teamNote(S, l) - teamNote(S, w) >= 1) addNews(S, `Surprise : ${S.teams[w].name} bat ${S.teams[l].name} ${sc.join("-")}.`);
-      else if (mst && mst.k - mst.d >= 40) addNews(S, `${mvp.name} écrase la série (${mst.k} kills, ${mst.d} morts) : ${S.teams[w].tag} bat ${S.teams[l].tag} ${sc.join("-")}.`);
+      else if (mst && mst.k - mst.d >= 30 && (!out.star || mst.k - mst.d > out.star.diff)) out.star = { diff: mst.k - mst.d, text: `${mvp.name} écrase la série (${mst.k} kills, ${mst.d} morts) : ${S.teams[w].tag} bat ${S.teams[l].tag} ${sc.join("-")}.` };
       else if (sc[1] === 0 && e.type !== "qual") addNews(S, `${S.teams[w].name} balaie ${S.teams[l].name} ${sc.join("-")}.`);
     }
     winners.push(ser.winner);
@@ -1376,6 +1376,7 @@ function playEvent(S, e, userSeries) {
       S.qual[w].w++; S.qual[w].md += md; S.qual[l].l++; S.qual[l].md -= md;
     }
   }
+  if (out.star) addNews(S, out.star.text); // une seule grosse performance par journée
   if (e.type === "qual" && e.round === 4) openMajor(S, e.major);
   if (e.type !== "qual") advanceBracket(S, e, pairs, winners);
   return out;
@@ -1483,6 +1484,18 @@ function makeOffer(S, pid, salary, years) {
   const want = Math.round(salaryAsk(p) * rnd(1.05, 1.25) / 1000) * 1000;
   return { ok: false, text: `${p.name} refuse. Son agent parle plutôt de ${fmtMoney(want)} par an.`, counter: want };
 }
+// Recrutement d'urgence : le meilleur agent libre signe 1 an à son salaire demandé (pour pouvoir aligner 4 joueurs).
+function emergencyPick(S) {
+  return Object.values(S.players).filter(p => !p.teamId).sort((a, b) => roleNote(b) - roleNote(a))[0] || null;
+}
+function emergencySign(S) {
+  const p = emergencyPick(S); const ut = S.teams[S.userTeam];
+  if (!p || ut.roster.length >= 6) return null;
+  p.teamId = ut.id; ut.roster.push(p.id); p.salary = salaryAsk(p); p.until = S.season;
+  addNews(S, `${p.name} rejoint ${ut.name} en urgence.`);
+  if (starters(S, S.userTeam).length === 4 && !starters(S, S.userTeam).some(q => q.igl)) setIgl(S, S.userTeam);
+  return p;
+}
 function release(S, pid) {
   const p = S.players[pid]; if (!p || p.teamId !== S.userTeam) return false;
   if (S.teams[S.userTeam].roster.length <= 4) return false;
@@ -1545,6 +1558,9 @@ function endSeason(S) {
   S.sponsors = S.sponsors.filter(s => s.done).map(s => ({ ...s, done: false }));
 }
 function nextSeason(S) {
+  // Les résultats des saisons passées sont allégés (sans stats détaillées) pour que les sauvegardes restent petites.
+  for (const r of S.results) { delete r.stats; if (r.maps) r.maps = r.maps.map(m => ({ mode: m.mode, map: m.map, score: m.score, winner: m.winner })); }
+  if (S.results.length > 600) S.results = S.results.slice(-600);
   if (S.phase !== "offseason") return;
   S.season++;
   // Âge, progression d'été, retraites, fins de contrat.
@@ -1585,6 +1601,7 @@ const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
   setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
+  emergencyPick, emergencySign,
   newSeries, mapSimFor, recordMap, createMapSim, stepMap, runMap, aiAdjust, setPlan, curPlan, timeout, simSeries, applySeries,
   starters, teamNote, teamRating, roleNote, note, bestRole, fightRating, salaryAsk, marketValue, buyout, interest, makeOffer, release, releaseCost,
   search, swapRoster, setRole, setCaptain, setTactic, planFor, scoutReport, setFocus, autoFocus,

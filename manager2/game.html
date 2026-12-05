@@ -13,7 +13,7 @@
   --accent:var(--team); --accent-ink:var(--team-ink); --accent2:#6fb3ff;
   --win:#5cbf6e; --loss:#e5584f; --warn:#e9b949;
   --a1:#d9534f; --a2:#e08a3c; --a3:#d4c24a; --a4:#78c25a; --a5:#3fb8a8;
-  --display:"Barlow Semi Condensed","Arial Narrow",sans-serif;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;
   --body:"Barlow","Segoe UI",system-ui,sans-serif;
   --mono:"Barlow","Segoe UI",system-ui,sans-serif;
   --r:4px;
@@ -73,7 +73,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .tabs button:hover{color:#fff}
 .tabs button[aria-current=true]{color:#fff}
 .tabs button[aria-current=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;background:var(--team)}
-@media (max-width:1420px){.cash{display:none}.menu button{padding:0 11px}.when span{max-width:190px}}
+@media (max-width:1420px){.cash{display:none}.menu button{padding:0 9px!important}.when span{display:none}}
 @media (max-width:1120px){
   .menu{display:none}
   .top{padding-top:env(safe-area-inset-top,0px);height:calc(var(--top) + env(safe-area-inset-top,0px))}
@@ -355,6 +355,170 @@ tr.cut td{border-bottom:2px dashed var(--warn)}
 .cal .ev{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;padding:9px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
 .cal .ev.past{opacity:.55}
 .cal .ev.next{border-color:var(--team);box-shadow:inset 3px 0 var(--team)}
+/* =====================================================================
+   Thème « plateau TV esport » : noir de régie, bandeaux en biais aux couleurs
+   des équipes, titres en capitales italiques comme l'habillage d'un stream CDL.
+   Il complète les règles du dessus (même disposition, autre habillage).
+   ===================================================================== */
+:root{
+  --bg:#07080b; --panel:#0f1116; --panel2:#151820; --panel3:#1e222b; --line:#1f232c; --line2:#2c3240;
+  --fg:#f4f6f9; --dim:#98a1b0; --dim2:#646c7c; --hot:#ffd23f; --r:0px; --slant:12px;
+}
+body{background:#07080b}
+body.big{zoom:1.12}
+.shell{background:linear-gradient(180deg,color-mix(in srgb,var(--team) 9%,#07080b) 0,#07080b 420px)}
+h1,h2,h3{font-style:italic;font-weight:800;text-transform:uppercase;letter-spacing:.005em}
+.page-h h1{font-size:34px;line-height:1}
+.page-h{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:0}
+/* Barre du haut : bandeau du club en biais, menu en capitales, bouton Continuer façon « LIVE » */
+.top{background:#000;color:#fff;box-shadow:0 2px 0 var(--team)}
+.clubid{background:var(--team);color:var(--team-ink);padding-right:calc(20px + var(--slant));clip-path:polygon(0 0,100% 0,calc(100% - var(--slant) * 1.6) 100%,0 100%)}
+.clubid b{font:800 italic 21px/1 var(--display);text-transform:uppercase}
+.menu{border-left:0;padding-left:6px}
+.menu button{font:700 italic 17px/1 var(--display);text-transform:uppercase;opacity:.7;padding:0 12px}
+.menu button:hover{background:none;opacity:1}
+.menu button[aria-current=true]{background:none;opacity:1}
+.menu button[aria-current=true]::after{left:6px;right:6px;height:4px;background:var(--team);transform:skewX(-20deg)}
+.menu .badge{background:var(--hot);color:#000}
+.when b{font:700 italic 17px/1.1 var(--display);text-transform:uppercase}
+.cash{border-left:1px solid #222;font:700 italic 18px/1 var(--display)}
+.go{background:#fff;color:#000;font:800 italic 20px/1 var(--display);text-transform:uppercase;padding:0 22px 0 calc(22px + var(--slant));clip-path:polygon(var(--slant) 0,100% 0,100% 100%,0 100%)}
+.go:hover{background:var(--hot)}
+.go::after{border-left-color:#000}
+.go .n{background:#000;color:#fff}
+.go.match{background:var(--hot);color:#000}
+.tabs{background:#000;margin:0 -22px 16px;border-bottom:1px solid var(--line);box-shadow:none}
+.tabs button{font:700 italic 16px/1 var(--display);text-transform:uppercase;color:var(--dim);padding:12px 18px}
+.tabs button[aria-current=true]{color:var(--team-ink)}
+.tabs button[aria-current=true]::after{inset:6px 2px;height:auto;background:var(--team);transform:skewX(-14deg);z-index:-1}
+.tabs button{z-index:0}
+.bnav{background:#000;border-top:2px solid var(--team)}
+.bnav button{font:700 italic 12px/1 var(--display);text-transform:uppercase}
+.bnav button[aria-current=true]{color:var(--fg)}
+.bnav button[aria-current=true]::before{height:4px;transform:skewX(-20deg)}
+.bnav .badge{background:var(--hot);color:#000}
+/* Panneaux : en-tête façon « lower third » (onglet en biais aux couleurs du club sur fond noir) */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:0}
+.panel>.ph{background:#000;border-bottom:2px solid var(--team);padding:0 12px 0 0;min-height:40px}
+.panel>.ph h3{align-self:stretch;display:flex;align-items:center;font-size:18px;padding:0 calc(16px + var(--slant)) 0 14px;background:var(--team);color:var(--team-ink);clip-path:polygon(0 0,100% 0,calc(100% - var(--slant)) 100%,0 100%)}
+.panel>.ph .tag{border-radius:0}
+.btn,.chip{border-radius:0;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);border:0;padding-left:18px;padding-right:18px}
+.btn{font:700 italic 16px/1 var(--display);text-transform:uppercase;background:var(--panel3)}
+.btn:hover:not(:disabled){background:#2a303b}
+.btn.sm{font-size:14.5px;padding-left:15px;padding-right:15px}
+.btn.pri{background:var(--team);color:var(--team-ink)}
+.btn.danger{background:#2a1214;color:#ff7a72}
+.btn.warnb{background:var(--hot);color:#000}
+.chip{font:700 italic 15px/1 var(--display);text-transform:uppercase;background:var(--panel3)}
+.chip[aria-pressed=true]{background:var(--team);color:var(--team-ink)}
+.tag{border-radius:0;font:700 12px/1.35 var(--body);background:#1b1f27;border-color:#2b313d}
+.tag.igl{background:var(--hot);border-color:var(--hot);color:#000}
+.note,.at{border-radius:0;font:800 italic 15px/1 var(--display)}
+.at{font-size:15px}
+.tw{border-radius:0;background:var(--panel)}
+th{background:#000;font:700 italic 13.5px/1.1 var(--display);text-transform:uppercase;color:var(--dim);border-bottom:2px solid var(--line2)}
+th.on{color:#fff;box-shadow:inset 0 -3px var(--team)}
+tbody tr:nth-child(even) td{background:rgba(255,255,255,.028)}
+tr.me td{background:color-mix(in srgb,var(--team) 20%,transparent)!important}
+tr.div td{background:#000!important;font:700 italic 13px/1 var(--display);text-transform:uppercase;color:var(--team)}
+.sticky{background:var(--panel)} th.sticky{background:#000}
+.toast{border-radius:0;background:#000;border:0;border-left:6px solid var(--hot);font:700 italic 17px/1.2 var(--display);text-transform:uppercase}
+.bar,.bar i{border-radius:0}
+/* Accueil : bandeau de présentation du club comme une intro d'équipe */
+.banner{position:relative;border:0;border-radius:0;padding:22px 22px 20px 0;margin-top:16px;gap:28px;background:linear-gradient(100deg,var(--team) 0,var(--team) 140px,#000 140.5px)}
+.bcrest{width:132px;display:grid;place-items:center;flex:none}
+.banner h1{font-size:52px;line-height:.9;margin:4px 0 14px}
+.banner .lab{color:var(--dim);font-weight:600}
+.bstats{gap:0}
+.bstats div{background:none;border:0;border-left:1px solid #2a2f3a;border-radius:0;padding:0 18px;min-width:0}
+.bstats div:first-child{border-left:0;padding-left:0}
+.bstats b{font:800 italic 40px/1 var(--display)}
+.bstats .lab{display:block;font:700 italic 13px/1.2 var(--display);text-transform:uppercase}
+.bstats small{color:var(--dim2)}
+.nm-t b{font:800 italic 30px/1 var(--display);text-transform:uppercase}
+.nm-vs{font:800 italic 46px/1 var(--display);color:#fff}
+.nextm>.pb{background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 30%,#000) 0,#0f1116 38%,#0f1116 62%,color-mix(in srgb,var(--c2) 30%,#000) 100%)}
+.fdots i,.resl>i,.rankbar i,.rh i{border-radius:0;font-style:italic;font-family:var(--display);font-weight:800}
+.big-score{font:800 italic 46px/1 var(--display)}
+.mitem .ic{border-radius:0;background:var(--team);color:var(--team-ink);font-style:italic;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.opt,.answered,.plan,.mcard,.mapl,.cal .ev,.bm,.inp,.sel,.slot{border-radius:0}
+.plan b,.tcard b,.mcard .t b{font-style:italic;text-transform:uppercase}
+.plan[aria-pressed=true]{box-shadow:inset 0 4px var(--team);background:var(--panel2)}
+.cal .ev.next{box-shadow:inset 4px 0 var(--team)}
+/* Cartes et fiche joueur */
+.pcard{border-radius:0;border:0;border-top:0;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 26%,#0f1116) 0,#0f1116 55%);box-shadow:inset 0 0 0 1px var(--line),inset 6px 0 var(--c)}
+.pcard:hover{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 36%,#0f1116) 0,#12151c 55%)}
+.pc-note{font:800 italic 44px/.9 var(--display)}
+.pc-name{font:800 italic 28px/1 var(--display);text-transform:uppercase;border-color:#2a2f3a}
+.pc-attrs b{font:800 italic 22px/1 var(--display)}
+.pc-flag{font-size:20px;margin-top:6px}
+.phero{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 40%,#000) 0,#000 70%);box-shadow:inset 0 -3px var(--c)}
+.phero h2{font-size:44px!important;line-height:.95}
+.bignote{border-radius:0;font:800 italic 34px/1 var(--display);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);width:84px}
+.statt{border-radius:0;background:#000;gap:0}
+.statt div{background:#000;border-left:1px solid #1c2029}
+.statt b{font:800 italic 30px/1.05 var(--display)}
+.statt .lab{font:700 italic 13px/1 var(--display);text-transform:uppercase}
+.sheet{background:#07080b}
+.sheet .sh{background:#000;border-bottom:2px solid var(--team)}
+.sheet .sh b{font-style:italic;text-transform:uppercase}
+.close{border-radius:0}
+/* Photos des joueurs (silhouette ou image importée) */
+.face{display:inline-block;flex:none;overflow:hidden;background:#14171d;line-height:0;vertical-align:middle}
+.face img,.face svg{width:100%;height:100%;object-fit:cover;display:block}
+.face.xs{width:24px;height:24px}
+.face.sm{width:38px;height:38px}
+.face.lg{width:84px;height:84px}
+.face.card{width:74px;height:74px;clip-path:polygon(10px 0,100% 0,100% 100%,0 100%,0 10px)}
+.face.xl{width:118px;height:118px}
+.pphoto{position:relative;line-height:0}
+.pph-btn{position:absolute;left:0;right:0;bottom:0;padding:5px;background:rgba(0,0,0,.72);color:#fff;font:700 italic 13px/1 var(--display);text-transform:uppercase;text-align:center;cursor:pointer}
+.crest.img img{width:100%;height:100%;object-fit:contain;display:block}
+/* Options */
+.slot{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel2);flex-wrap:wrap}
+.slot-n{display:grid;place-items:center;width:34px;height:34px;background:var(--team);color:var(--team-ink);font:800 italic 20px/1 var(--display)}
+.slot b{display:block;font:700 italic 18px/1.1 var(--display);text-transform:uppercase}
+.slot small{color:var(--dim);font-size:12.5px}
+.imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.imgcell{display:grid;justify-items:center;gap:8px;padding:12px 8px;background:var(--panel2);text-align:center}
+.imgcell b{font:700 italic 15px/1.1 var(--display);text-transform:uppercase}
+.setrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.setrow b{display:block;font-weight:700}
+.setrow small{display:block;color:var(--dim);font-size:13px}
+.switch{width:52px;height:28px;background:var(--panel3);position:relative;flex:none;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.switch i{position:absolute;top:4px;left:8px;width:18px;height:20px;background:#8a93a3;transition:left .15s}
+.switch[aria-checked=true]{background:var(--team)}
+.switch[aria-checked=true] i{left:26px;background:var(--team-ink)}
+/* Centre de match : bandeau de score façon diffusion */
+.live{background:#07080b}
+.lhead{background:#000;padding:0;gap:0;border-bottom:0;box-shadow:0 2px 0 #1a1d24;grid-template-columns:1fr auto 1fr;min-height:62px}
+.lhead .t{align-self:stretch;padding:0 18px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ca) 75%,#000));clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+.lhead .t.r{background:linear-gradient(270deg,transparent,color-mix(in srgb,var(--cb) 75%,#000))}
+.lhead .t b{font:800 italic 24px/1 var(--display);text-transform:uppercase;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.lsc{background:#fff;color:#000;padding:6px 26px;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 100%,0 100%);align-self:stretch;display:grid;align-content:center}
+.lsc .m{font:800 italic 36px/1 var(--display)}
+.lsc .m .dim{color:#666}
+.lsc .s{color:#333;font:700 italic 12px/1.1 var(--display);text-transform:uppercase}
+.arena-w{background:#000;border:0;box-shadow:inset 0 0 0 1px var(--line)}
+.hudbar{background:#000;border:0;border-top:1px solid #15181f}
+.hudbar .msc{font:800 italic 30px/1 var(--display)}
+.feed div{border-left-width:4px}
+@media (max-width:1120px){
+  .clubid{padding-right:calc(14px + var(--slant))}
+  .clubid b{font-size:18px}
+  .go{font-size:17px;padding:0 14px 0 calc(14px + var(--slant))}
+  .tabs{margin:0 -12px 14px}
+  .banner{background:linear-gradient(100deg,var(--team) 0,var(--team) 84px,#000 84.5px);padding:16px 12px 16px 0;gap:20px}.bcrest{width:76px}
+  .banner h1{font-size:34px}
+  .bstats{gap:10px 0}
+  .bstats div{flex:1 1 30%;padding:0 10px}
+  .bstats div:nth-child(4){border-left:0;padding-left:0}
+  .bstats b{font-size:28px}
+  .lhead .t b{font-size:15px}.lhead .t{padding:0 8px}.lsc{padding:6px 14px}.lsc .m{font-size:26px}
+  .phero h2{font-size:32px!important}
+  .face.xl{width:92px;height:92px}
+}
+@media (max-width:520px){.banner h1{font-size:28px}.nm-t b{font-size:19px}.nm-vs{font-size:28px}}
 </style>
 
 <div id="app"></div>
@@ -424,13 +588,47 @@ function emblem(t) {
     <g clip-path="url(#${id})"><rect width="40" height="46" fill="${c1}"/>${P[div] || ""}<path d="M0 0H40V9L0 20Z" fill="#fff" opacity=".10"/></g>
     <path d="${EMB_SHAPES[shape]}" fill="none" stroke="#f3f5f7" stroke-width="1.6" stroke-linejoin="round"/>
     ${star ? `<path d="M20 6.5l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z" fill="#ffffff" stroke="rgba(10,12,16,.6)" stroke-width=".8" paint-order="stroke"/>` : ""}
-    <text x="20" y="${star ? 30.5 : 28.5}" text-anchor="middle" font-family="Barlow Semi Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${fs}" fill="#ffffff" stroke="rgba(10,12,16,.75)" stroke-width="1.6" stroke-linejoin="round" paint-order="stroke">${tag}</text></svg>`;
+    <text x="20" y="${star ? 30.5 : 28.5}" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${fs}" fill="#ffffff" stroke="rgba(10,12,16,.75)" stroke-width="1.6" stroke-linejoin="round" paint-order="stroke">${tag}</text></svg>`;
 }
-const crestOf = (t, cls) => `<span class="crest ${cls || ""}" title="${esc(t.name)}">${emblem(t)}</span>`;
+/* Réglages de l'appareil et images importées par le joueur (restent sur cet appareil, hors sauvegarde). */
+const SKEY = "cdl-manager2-settings", IKEY = "cdl-manager2-images";
+const SET = Object.assign({ speed: 2, names: true, tracers: true, big: false }, (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
+function saveSet() { try { localStorage.setItem(SKEY, JSON.stringify(SET)); } catch (e) {} }
+const IMG = Object.assign({ teams: {}, players: {} }, (() => { try { return JSON.parse(localStorage.getItem(IKEY)) || {}; } catch (e) { return {}; } })());
+function saveImg() { try { localStorage.setItem(IKEY, JSON.stringify(IMG)); return true; } catch (e) { toast("Plus assez de place sur l'appareil pour cette image."); return false; } }
+const pkey = p => String(p.name || "").toLowerCase();
+const crestOf = (t, cls) => IMG.teams[t.id] ? `<span class="crest img ${cls || ""}" title="${esc(t.name)}"><img src="${IMG.teams[t.id]}" alt=""></span>` : `<span class="crest ${cls || ""}" title="${esc(t.name)}">${emblem(t)}</span>`;
+// Photo du joueur : image importée, sinon silhouette au maillot du club.
+function face(p, cls) {
+  const img = IMG.players[pkey(p)];
+  if (img) return `<span class="face ${cls || ""}"><img src="${img}" alt=""></span>`;
+  const t = p.teamId && S && S.teams[p.teamId], c = t ? t.color : "#59606d", c2 = shadeHex(c, .45);
+  return `<span class="face ${cls || ""}"><svg viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" fill="#14171d"/><path d="M0 60V40L30 33L60 40V60Z" fill="#1c2027"/>
+    <path d="M9 60C9 47 17 41 30 41S51 47 51 60Z" fill="${c}"/><path d="M24 41L30 50L36 41Z" fill="${c2}"/>
+    <ellipse cx="30" cy="25" rx="9.5" ry="11" fill="#3a404b"/><path d="M19 24C19 14 41 14 41 24" fill="none" stroke="#0b0d11" stroke-width="3"/>
+    <rect x="16.5" y="21" width="5" height="9" rx="2" fill="#0b0d11"/><path d="M19 30C19 35 22 37 26 37" fill="none" stroke="#0b0d11" stroke-width="1.6"/></svg></span>`;
+}
+// Réduit une image choisie sur le téléphone avant de la garder.
+function shrinkImage(file, size, square) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d");
+      const r = square ? Math.max(size / im.width, size / im.height) : Math.min(size / im.width, size / im.height);
+      const w = im.width * r, h = im.height * r;
+      g.drawImage(im, (size - w) / 2, square ? Math.max(0, (size - h) / 2) * 0 + (size - h) / 2 : (size - h) / 2, w, h);
+      URL.revokeObjectURL(url);
+      ok(square ? c.toDataURL("image/jpeg", .86) : c.toDataURL("image/png"));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); ko(); };
+    im.src = url;
+  });
+}
 const crest = (id, cls) => crestOf(T(id), cls);
 // Couleurs du club en variables globales : barre du haut, onglets, sélections, centre de match.
 function applyTeamColors() {
   const st = document.documentElement.style;
+  document.body.classList.toggle("big", !!SET.big);
   if (!S || !S.teams || !S.teams[S.userTeam]) { st.setProperty("--team", "#4a90d9"); st.setProperty("--team-ink", "#fff"); st.setProperty("--team-deep", "#25384d"); return; }
   const c = S.teams[S.userTeam].color;
   st.setProperty("--team", c); st.setProperty("--team-ink", lum(c) > .55 ? "#15191e" : "#ffffff");
@@ -507,11 +705,12 @@ const I = {
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   mk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
   club: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
 const NAV = [
   ["home", "Accueil", "home"], ["inbox", "Messages", "mail"], ["squad", "Équipe", "team"], ["tactics", "Tactiques", "tac"], ["comp", "Compétitions", "comp"],
-  ["calendar", "Calendrier", "cal"], ["market", "Marché", "mk"], ["club", "Club", "club"],
+  ["calendar", "Calendrier", "cal"], ["market", "Marché", "mk"], ["club", "Club", "club"], ["options", "Options", "gear"],
 ];
 
 /* ---------- Écran de départ ---------- */
@@ -561,7 +760,7 @@ function vShell(body) {
   const cur = v => ui.view === v || (v === "home" && ui.view === "matchday");
   const navBtn = ([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${cur(v)}">${l}${v === "inbox" && unread ? ` <span class="badge">${unread}</span>` : ""}</button>`;
   const bn = [["home", "Accueil", "home"], ["inbox", "Messages", "mail"], ["squad", "Équipe", "team"], ["tactics", "Tactiques", "tac"], ["comp", "Compét.", "comp"], ["more", "Plus", "more"]];
-  const inMore = ["calendar", "market", "club", "more"].includes(ui.view);
+  const inMore = ["calendar", "market", "club", "more", "options"].includes(ui.view);
   return `<div class="shell">
     <header class="top">
       <button class="clubid" data-act="nav" data-v="home" aria-label="Accueil du club">${crest(t.id, "md")}<span><b>${esc(t.name)}</b><small>${esc(S.manager)}, saison ${S.season}</small></span></button>
@@ -610,7 +809,7 @@ function vHome() {
         <div>${f5.length ? f5.slice().reverse().map(x => `<button class="resl" data-act="openSeries" data-i="${x.i}"><i class="${x.w ? "w" : "l"}">${x.w ? "V" : "D"}</i>${crest(x.opp, "sm")}<span class="grow"><b>${esc(T(x.opp).name)}</b><small>${esc(x.label)} · ${esc(E.fmtDate(x.date))}</small></span><b class="mono ${x.w ? "win" : "loss"}">${x.sc.join("-")}</b></button>`).join("") : '<div class="empty">Ta saison n\'a pas encore commencé.</div>'}</div></div>
       <div class="panel dplayers"><div class="ph"><h3>Tes titulaires</h3><button class="btn sm right" data-act="nav" data-v="squad">Effectif</button></div>
         <div class="pgrid">${top.map(p => { const h = (p.hist || []).map(x => x.r); const avg = p.ss.series ? p.ss.rating / p.ss.series : null; return `<button class="pmini" data-act="openPlayer" data-id="${p.id}">
-          <span class="note" style="background:${acol(E.note(p))}">${E.note(p).toFixed(1)}</span>
+          ${face(p, "sm")}<span class="note" style="background:${acol(E.note(p))}">${E.note(p).toFixed(1)}</span>
           <span class="grow"><b>${fl(p.nat)}${esc(p.name)}</b>${p.igl ? ' <span class="tag igl">IGL</span>' : ""}<small>${E.ROLES[p.role].label} · K/D ${kd(p.ss.k, p.ss.d)}${avg ? ` · moy. ${avg.toFixed(1)}` : ""}</small></span>
           ${spark(h, { w: 84, h: 30, min: 4, max: 9, zero: 6.3, color: h.length ? rcol(h[h.length - 1]) : "var(--dim)" })}</button>`; }).join("")}</div></div>
       <div class="panel dfin"><div class="ph"><h3>Finances</h3><button class="btn sm right" data-act="nav" data-v="club">Club</button></div><div class="pb">
@@ -693,7 +892,7 @@ function squadTable(ids, opts) {
   const s = ui.sort;
   const th = (k, l, cls) => `<th class="s ${cls || ""} ${s.k === k ? "on" : ""}" data-act="sort" data-k="${k}">${l}${s.k === k ? (s.dir < 0 ? " ▾" : " ▴") : ""}</th>`;
   const row = (p, i) => `<tr class="click ${ui.sel === p.id ? "sel" : ""}" data-act="${o.swap ? "pickRow" : "openPlayer"}" data-id="${p.id}">
-    <td class="sticky"><span class="row" style="gap:6px">${fl(p.nat)}<b>${esc(p.name)}</b>${p.igl ? '<span class="tag igl">IGL</span>' : ""}</span></td>
+    <td class="sticky"><span class="row" style="gap:6px">${face(p, "xs")}${fl(p.nat)}<b>${esc(p.name)}</b>${p.igl ? '<span class="tag igl">IGL</span>' : ""}</span></td>
     <td><span class="tag">${E.ROLES[p.role].label}</span></td><td class="num">${p.age}</td><td class="c">${noteB(E.note(p))}</td>
     ${ACOLS.map(([k]) => `<td class="c">${at(p.a[k])}</td>`).join("")}
     <td>${lvl(moraleTxt(p.morale))}</td><td>${lvl(formTxt(p.form))}</td><td>${lvl(fatTxt(p.fatigue))}</td>
@@ -746,7 +945,7 @@ function pcard(p, starter) {
   const n = E.note(p), h = (p.hist || []).map(x => x.r), team = p.teamId ? T(p.teamId) : null;
   const meter = (lab, v, c) => `<div class="pc-m"><span>${lab}</span><i><b style="width:${Math.max(4, Math.min(100, v))}%;background:${c}"></b></i></div>`;
   return `<button class="pcard ${starter ? "" : "bench"}" data-act="openPlayer" data-id="${p.id}" style="--c:${esc(team ? team.color : "#8a9db1")}">
-    <div class="pc-top"><div><span class="pc-note" style="color:${acol(n)}">${n.toFixed(1)}</span><span class="pc-role">${E.ROLES[p.role].label}</span></div><div class="pc-flag">${E.flag(p.nat)}</div></div>
+    <div class="pc-top"><div><span class="pc-note" style="color:${acol(n)}">${n.toFixed(1)}</span><span class="pc-role">${E.ROLES[p.role].label}</span><div class="pc-flag">${E.flag(p.nat)}</div></div>${face(p, "card")}</div>
     <div class="pc-name">${esc(p.name)}</div>
     <div class="pc-sub">${p.igl ? '<span class="tag igl">IGL</span>' : ""}<span class="tag">${p.age} ans</span><span class="tag ${starter ? "good" : ""}">${starter ? "Titulaire" : "Remplaçant"}</span></div>
     <div class="pc-attrs">${KEY_ATTRS(p).map(([k, l]) => `<div><b style="color:${acol(p.a[k])}">${Math.round(p.a[k])}</b><span>${l}</span></div>`).join("")}</div>
@@ -795,6 +994,7 @@ function vPlayer(id) {
     <div class="sh"><button class="close" data-act="closeSheet" aria-label="Fermer">×</button><b style="font:800 20px/1 var(--display)">${esc(p.name)}</b><span class="right">${team ? crest(team.id, "sm") : '<span class="tag">Libre</span>'}</span></div>
     <div class="sb grid" style="gap:16px">
       <div class="phero" style="--c:${esc(team ? team.color : "#8a9db1")}">
+        <div class="pphoto">${face(p, "xl")}<label class="pph-btn">Photo<input type="file" accept="image/*" data-img="player" data-id="${esc(pkey(p))}" hidden></label></div>
         <span class="bignote" style="background:${acol(n)}">${n.toFixed(1)}</span>
         <div class="grow"><h2 style="font-size:34px">${fl(p.nat)}${esc(p.name)}</h2>
           <div class="row wrap" style="margin-top:6px;gap:6px"><span class="tag">${E.ROLES[p.role].long}</span>${p.igl ? '<span class="tag igl">IGL</span>' : ""}<span class="tag">${p.age} ans</span><span class="tag">Potentiel : ${potTxt(p).replace(/<[^>]+>/g, "")}</span>${p.traits.map(k => `<span class="tag good" title="${esc(E.TRAIT[k].desc)}">${esc(E.TRAIT[k].label)}</span>`).join("")}</div>
@@ -933,7 +1133,7 @@ function vMarket() {
 /* ---------- Club ---------- */
 function vClub() {
   const tab = ui.tab.club || "fin";
-  const tabs = [["fin", "Finances"], ["spo", "Sponsors"], ["staff", "Staff"], ["base", "Basecamp"], ["hist", "Historique"], ["opt", "Options"]];
+  const tabs = [["fin", "Finances"], ["spo", "Sponsors"], ["staff", "Staff"], ["base", "Basecamp"], ["hist", "Historique"]];
   let body = "";
   if (tab === "fin") {
     const year = S.ledger.filter(l => l.date >= `${S.season - 1}-12-05`);
@@ -973,8 +1173,59 @@ function vClub() {
   return `<div class="page-h"><h1>Club</h1><span class="dim">${esc(ut().name)}</span></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="club" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
 }
+/* ---------- Options ---------- */
+const SLOTS = [1, 2, 3];
+const slotKey = n => `${KEY}-slot-${n}`;
+function slotMeta(n) { try { const v = localStorage.getItem(slotKey(n)); if (!v) return null; const o = JSON.parse(v); return o.meta || null; } catch (e) { return null; } }
+function vOptions() {
+  const tab = ui.tab.opt || "save";
+  const tabs = [["save", "Sauvegardes"], ["img", "Logos et photos"], ["game", "Réglages"], ["about", "À propos"]];
+  let body = "";
+  if (tab === "save") {
+    body = `<div class="grid g2">
+      <div class="panel"><div class="ph"><h3>Emplacements</h3></div><div class="pb grid" style="gap:10px">
+        <p class="dim">Ta partie s'enregistre toute seule après chaque action. Les emplacements gardent une copie que tu peux recharger plus tard.</p>
+        ${SLOTS.map(n => { const m = slotMeta(n); return `<div class="slot"><span class="slot-n">${n}</span><div class="grow">${m ? `<b>${esc(m.team)}</b><small>${esc(m.manager)}, ${esc(m.date)}, enregistrée le ${esc(m.saved)}</small>` : '<b class="dim">Emplacement vide</b>'}</div>
+          <div class="row wrap" style="gap:6px"><button class="btn sm pri" data-act="slotSave" data-n="${n}">Enregistrer ici</button>${m ? `<button class="btn sm" data-act="slotLoad" data-n="${n}">Charger</button><button class="btn sm danger" data-act="slotDel" data-n="${n}">Effacer</button>` : ""}</div></div>`; }).join("")}
+      </div></div>
+      <div class="panel"><div class="ph"><h3>Partie</h3></div><div class="pb grid" style="gap:12px">
+        <div class="row wrap"><button class="btn" data-act="quitGame">Quitter vers l'écran titre</button><span class="dim" style="font-size:13.5px">La partie est enregistrée avant de quitter.</span></div>
+        <div class="sep"></div>
+        <p class="dim">Pour passer ta partie sur un autre appareil : copie le code, puis colle-le sur l'autre appareil.</p>
+        <div class="row wrap"><button class="btn" data-act="exportSave">Copier le code de ma partie</button><button class="btn" data-act="importSave">Coller un code de partie</button></div>
+        <div class="sep"></div>
+        <button class="btn danger" data-act="newGame">Nouvelle partie</button>
+      </div></div></div>`;
+  } else if (tab === "img") {
+    const sel = ui.imgTeam || S.userTeam, t = T(sel);
+    const teams = S.order.concat(Object.keys(S.teams).filter(id => !S.order.includes(id) && S.teams[id].roster && S.teams[id].roster.length)).filter((v, i, a) => a.indexOf(v) === i);
+    const pick = (kind, id, has) => `<label class="btn sm">${has ? "Changer" : "Choisir une image"}<input type="file" accept="image/*" data-img="${kind}" data-id="${esc(id)}" hidden></label>${has ? `<button class="btn sm danger" data-act="imgDel" data-kind="${kind}" data-id="${esc(id)}">Retirer</button>` : ""}`;
+    body = `<p class="dim" style="margin-bottom:12px">Choisis des images sur ton appareil pour remplacer les écussons et les silhouettes. Elles restent sur cet appareil et ne sont pas publiées sur le site.</p>
+      <div class="panel" style="margin-bottom:14px"><div class="ph"><h3>Logos des équipes CDL</h3></div><div class="pb"><div class="imggrid">${S.order.map(id => `<div class="imgcell">${crest(id, "xl")}<b>${esc(T(id).name)}</b><div class="row wrap" style="gap:6px;justify-content:center">${pick("team", id, !!IMG.teams[id])}</div></div>`).join("")}</div></div></div>
+      <div class="panel"><div class="ph"><h3>Photos des joueurs</h3></div><div class="pb">
+        <div class="chips" style="margin-bottom:12px">${teams.slice(0, 30).map(id => `<button class="chip" data-act="imgTeam" data-id="${id}" aria-pressed="${sel === id}">${esc(T(id).tag)}</button>`).join("")}</div>
+        <div class="imggrid">${(t.roster || []).map(P).filter(Boolean).map(p => `<div class="imgcell">${face(p, "lg")}<b>${esc(p.name)}</b><div class="row wrap" style="gap:6px;justify-content:center">${pick("player", pkey(p), !!IMG.players[pkey(p)])}</div></div>`).join("") || '<p class="dim">Aucun joueur.</p>'}</div>
+        <p class="dim" style="font-size:13px;margin-top:10px">Tu peux aussi changer la photo depuis la fiche d'un joueur.</p></div></div>`;
+  } else if (tab === "game") {
+    const tg = (k, l, d) => `<div class="setrow"><div class="grow"><b>${l}</b><small>${d}</small></div><button class="switch" role="switch" aria-checked="${!!SET[k]}" data-act="setToggle" data-k="${k}"><i></i></button></div>`;
+    body = `<div class="grid g2"><div class="panel"><div class="ph"><h3>Match en direct</h3></div><div class="pb grid" style="gap:4px">
+        <div class="setrow"><div class="grow"><b>Vitesse au coup d'envoi</b><small>Tu peux toujours la changer pendant le match.</small></div><div class="chips">${[1, 2, 4, 10].map(v => `<button class="chip" data-act="setSpeed" data-v="${v}" aria-pressed="${SET.speed === v}">x${v}</button>`).join("")}</div></div>
+        ${tg("names", "Noms des joueurs sur la carte", "Avec leur barre de vie au-dessus de chaque joueur.")}
+        ${tg("tracers", "Traits de tir", "Les tirs sont dessinés du tireur vers sa cible.")}
+      </div></div>
+      <div class="panel"><div class="ph"><h3>Affichage</h3></div><div class="pb grid" style="gap:4px">
+        ${tg("big", "Texte plus grand", "Agrandit tout le jeu, pratique sur téléphone.")}
+      </div></div></div>`;
+  } else {
+    body = `<div class="panel"><div class="pb grid" style="gap:8px"><b style="font:800 italic 26px/1 var(--display)">CDL MANAGER 2</b>
+      <p>Saison ${D.season} sur Modern Warfare 4. Données de contenu révision ${esc(D.revision || "-")}.</p>
+      <p class="dim">Projet de fan, non officiel, pour jouer entre amis. Les écussons dessinés par le jeu et les silhouettes sont originaux ; les images que tu importes restent sur ton appareil.</p></div></div>`;
+  }
+  return `<div class="page-h"><h1>Options</h1></div>
+    <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="opt" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
+}
 function vMore() {
-  return `<div class="page-h"><h1>Plus</h1></div><div class="grid" style="gap:8px">${[["calendar", "Calendrier", "cal"], ["market", "Marché", "mk"], ["club", "Club : finances, sponsors, staff, Basecamp", "club"]].map(([v, l, ic]) => `<button class="panel row" style="padding:16px;width:100%" data-act="nav" data-v="${v}"><span style="width:24px;height:24px;color:var(--accent)">${I[ic]}</span><b style="font:800 20px/1 var(--display)">${l}</b></button>`).join("")}</div>`;
+  return `<div class="page-h"><h1>Plus</h1></div><div class="grid" style="gap:8px">${[["calendar", "Calendrier", "cal"], ["market", "Marché", "mk"], ["club", "Club : finances, sponsors, staff, Basecamp", "club"], ["options", "Options : sauvegardes, images, réglages", "gear"]].map(([v, l, ic]) => `<button class="panel row" style="padding:16px;width:100%" data-act="nav" data-v="${v}"><span style="width:24px;height:24px;color:var(--accent)">${I[ic]}</span><b style="font:800 20px/1 var(--display)">${l}</b></button>`).join("")}</div>`;
 }
 
 /* ---------- Jour de match ---------- */
@@ -993,7 +1244,7 @@ function vMatchday() {
       <div>${vScout(opp)}</div>
     </div>
     <div class="panel" style="margin-top:14px"><div class="pb row wrap">
-      ${lineupOk ? "" : '<span class="loss">Il te faut 4 joueurs pour jouer.</span>'}
+      ${lineupOk ? "" : (() => { const fa = E.emergencyPick(S); return `<span class="loss">Il te faut 4 joueurs pour jouer.</span>${fa ? `<button class="btn warnb" data-act="emergency">Signer ${esc(fa.name)} en urgence (${M(E.salaryAsk(fa))}, 1 an)</button>` : ""}<button class="btn sm" data-act="nav" data-v="market">Aller au marché</button>`; })()}
       <button class="btn pri" data-act="playLive" ${lineupOk ? "" : "disabled"}>Coacher en direct</button>
       <button class="btn" data-act="simMatch" ${lineupOk ? "" : "disabled"}>Simuler le match</button>
       <span class="dim" style="font-size:13px">En direct : vue tactique, changement de plan, temps mort.</span>
@@ -1004,7 +1255,7 @@ function vMatchday() {
 function vSeriesSheet(i) {
   const r = S.results[i]; if (!r) return "";
   const me = S.userTeam;
-  const pr = side => Object.entries(r.stats).filter(([pid, st]) => st.side === side).map(([pid, st]) => ({ p: P(pid), st }));
+  const pr = side => Object.entries(r.stats || {}).filter(([pid, st]) => st.side === side).map(([pid, st]) => ({ p: P(pid), st }));
   const tbl = side => `<div class="tw"><table><thead><tr><th class="sticky">${crest(side, "sm")} Joueur</th><th class="num">K</th><th class="num">M</th><th class="num">K/D</th><th class="num">Temps de zone</th><th class="num">Plants, defuses, Spikes</th><th class="num">1ers kills S&amp;D</th><th class="c">Note /10</th></tr></thead><tbody>${pr(side).sort((a, b) => (b.st.rating || 0) - (a.st.rating || 0)).map(({ p, st }) => `<tr><td class="sticky"><b>${esc(p ? p.name : "?")}</b>${r.mvp && p && r.mvp === p.id ? ' <span class="tag igl">MVP</span>' : ""}</td><td class="num">${st.k}</td><td class="num">${st.d}</td><td class="num">${kd(st.k, st.d)}</td><td class="num">${mmss(st.hp || 0)}</td><td class="num">${st.obj}</td><td class="num">${st.fb || 0}</td><td class="c">${st.rating ? rateB(st.rating) : "-"}</td></tr>`).join("")}</tbody></table></div>`;
   const ia = r.a === me ? 0 : r.b === me ? 1 : 0;
   return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet" role="dialog" aria-label="Analyse du match">
@@ -1050,6 +1301,7 @@ function render() {
   else if (v === "market") body = vMarket();
   else if (v === "club") body = vClub();
   else if (v === "more") body = vMore();
+  else if (v === "options") body = vOptions();
   else if (v === "matchday") body = vMatchday();
   else if (v === "offseason") body = vOffseason();
   app.innerHTML = vShell(body);
@@ -1147,6 +1399,20 @@ const ACT = {
   upgrade() { if (E.upgradeFacility(S)) { save(); render(); toast("Basecamp amélioré."); } },
   exportSave() { const s = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); navigator.clipboard && navigator.clipboard.writeText(s).then(() => toast("Sauvegarde copiée."), () => prompt("Copie ce texte :", s)); },
   importSave() { const v = prompt("Colle ta sauvegarde :"); if (!v) return; try { const s = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!s.teams || !s.players) throw 0; S = s; save(); nav("home"); toast("Partie chargée."); } catch (e) { toast("Sauvegarde illisible."); } },
+  slotSave(d) {
+    const meta = { team: ut().name, manager: S.manager, date: E.fmtDate(S.date, true), saved: new Date().toLocaleDateString("fr-FR") };
+    try { localStorage.setItem(slotKey(d.n), JSON.stringify({ meta, S })); toast(`Partie enregistrée dans l'emplacement ${d.n}.`); }
+    catch (e) { toast("Plus assez de place sur l'appareil. Efface un emplacement ou des images."); }
+    render();
+  },
+  slotLoad(d) { if (!confirm(`Charger l'emplacement ${d.n} ? La partie en cours sera remplacée (pense à l'enregistrer avant).`)) return; try { const o = JSON.parse(localStorage.getItem(slotKey(d.n))); S = o.S; save(); ui.series = null; nav("home"); toast(`Emplacement ${d.n} chargé.`); } catch (e) { toast("Cet emplacement est illisible."); } },
+  slotDel(d) { if (!confirm(`Effacer l'emplacement ${d.n} ?`)) return; try { localStorage.removeItem(slotKey(d.n)); } catch (e) {} render(); },
+  emergency() { const p = E.emergencySign(S); if (p) { save(); toast(`${p.name} rejoint l'équipe.`); } render(); },
+  quitGame() { save(); S = null; ui.view = "home"; ui.sheet = null; render(); window.scrollTo({ top: 0 }); },
+  imgTeam(d) { ui.imgTeam = d.id; render(); },
+  imgDel(d) { if (d.kind === "team") delete IMG.teams[d.id]; else delete IMG.players[d.id]; saveImg(); render(); },
+  setToggle(d) { SET[d.k] = !SET[d.k]; saveSet(); applyTeamColors(); render(); },
+  setSpeed(d) { SET.speed = Number(d.v); saveSet(); render(); },
   newGame() { if (!confirm("Commencer une nouvelle partie ? La partie actuelle sera effacée.")) return; S = null; try { localStorage.removeItem(KEY); } catch (e) {} ui.view = "home"; render(); },
   simMatch() { const pm = S.pendingMatch; const ser = E.simSeries(S, pm.a, pm.b, pm.firstTo, pm.label); finishUserSeries(ser); },
   playLive() { startLive(); },
@@ -1160,6 +1426,15 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const el = e.target;
+  if (el.dataset.img && el.files && el.files[0]) {
+    const kind = el.dataset.img, id = el.dataset.id;
+    shrinkImage(el.files[0], kind === "team" ? 160 : 180, kind !== "team").then(url => {
+      (kind === "team" ? IMG.teams : IMG.players)[id] = url;
+      if (saveImg()) toast(kind === "team" ? "Logo mis à jour." : "Photo mise à jour.");
+      render();
+    }, () => toast("Image illisible. Essaie un fichier JPG ou PNG."));
+    return;
+  }
   if (el.dataset.act === "setMapTac") { E.setTactic(S, el.dataset.key, el.value || null, el.dataset.map); save(); render(); }
 });
 </script>

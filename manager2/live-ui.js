@@ -9,7 +9,7 @@ function startLive() {
   const pm = S.pendingMatch; if (!pm) return;
   if (!ui.series) ui.series = { key: "", ser: E.newSeries(S, pm.a, pm.b, pm.firstTo, pm.label) };
   const ser = ui.series.ser;
-  ui.live = { ser, side: pm.a === S.userTeam ? 0 : 1, speed: 2, paused: false, sim: null, phase: "map", kfeed: [], feed: [], deaths: [], booms: [], evIdx: 0, acc: 0, steps: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
+  ui.live = { ser, side: pm.a === S.userTeam ? 0 : 1, speed: SET.speed || 2, paused: false, sim: null, phase: "map", kfeed: [], feed: [], deaths: [], booms: [], evIdx: 0, acc: 0, steps: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
   nextMap();
   renderLive();
   requestAnimationFrame(loop);
@@ -174,7 +174,7 @@ function renderLive() {
       <div><div class="row" style="margin-bottom:6px"><button class="chip" data-act="lvSb" data-v="map" aria-pressed="${L.sbTab === "map"}">Dernière map</button><button class="chip" data-act="lvSb" data-v="ser" aria-pressed="${L.sbTab === "ser"}">Série</button></div><div id="sb">${scoreboard()}</div></div>`;
   }
   $("#lv").innerHTML = `<div class="live">
-    <div class="lhead">
+    <div class="lhead" style="--ca:${L.colors[0]};--cb:${L.colors[1]}">
       <div class="t">${crest(ser.a)}<b>${esc(A.name)}</b></div>
       <div class="lsc"><div class="m"><span style="color:${L.colors[0]}">${ser.wins[0]}</span> <span class="dim">-</span> <span style="color:${L.colors[1]}">${ser.wins[1]}</span></div><div class="s">${esc(ser.label)} · BO${ser.firstTo * 2 - 1}</div></div>
       <div class="t r"><b>${esc(B.name)}</b>${crest(ser.b)}</div>

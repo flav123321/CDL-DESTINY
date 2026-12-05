@@ -25,5 +25,6 @@ Jeu publié avec GitHub Pages depuis la racine de `main`. Les fichiers à la rac
 - Code dans `manager2/` : `engine.js` (moteur, testable avec Node), `game.html` (interface), `live-map.js` et `live-ui.js` (centre de match). Publié dans `cdl-manager-v2/` (généré).
 - Effectifs partagés avec la V1 : `manager/data-2027.json`.
 - Après un changement : `node manager2/build.mjs`, simuler une saison complète avec le moteur, puis vérifier la page dans un navigateur.
-- Sauvegarde sous la clé `cdl-manager2-save-1` : séparée de la V1.
+- Sauvegarde sous la clé `cdl-manager2-save-1` : séparée de la V1. Emplacements `cdl-manager2-save-1-slot-N`, réglages `cdl-manager2-settings`, images importées par le joueur `cdl-manager2-images` (restent sur l'appareil, jamais dans le dépôt).
+- Pas de vrais logos ni de photos de joueurs dans le dépôt : écussons et silhouettes sont dessinés par le jeu.
 

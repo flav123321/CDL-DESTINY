@@ -13,11 +13,12 @@ const content = JSON.parse(rd("source/content/content.json"));
 const season = JSON.parse(rd("manager/data-2027.json"));
 const data = { teams: season.teams, names: content.names, rules: content.rules, revision: content.revision, season: season.season };
 
-// Polices : Barlow (texte, chiffres des tableaux) et Barlow Semi Condensed (titres, menus), comme une seule famille.
-const faces = [["Barlow", "source/web/fonts/barlow", [400, 500, 600, 700]], ["Barlow Semi Condensed", "manager2/fonts/barlow-semi-condensed", [500, 600, 700]]];
-const fonts = faces.flatMap(([fam, file, ws]) => ws.map(w => {
-  const b = fs.readFileSync(path.join(repo, `${file}-latin-${w}-normal.woff2`)).toString("base64");
-  return `@font-face{font-family:"${fam}";font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b}) format("woff2")}`;
+// Polices : Barlow (texte, chiffres) et Barlow Condensed, droite et italique (titres façon habillage TV).
+const faces = [["Barlow", "source/web/fonts/barlow", ["400-normal", "500-normal", "600-normal", "700-normal"]], ["Barlow Condensed", "manager2/fonts/barlow-condensed", ["600-normal", "700-normal", "800-normal", "700-italic", "800-italic"]]];
+const fonts = faces.flatMap(([fam, file, ws]) => ws.map(v => {
+  const [w, st] = v.split("-");
+  const b = fs.readFileSync(path.join(repo, `${file}-latin-${v}.woff2`)).toString("base64");
+  return `@font-face{font-family:"${fam}";font-weight:${w};font-style:${st};font-display:swap;src:url(data:font/woff2;base64,${b}) format("woff2")}`;
 })).join("\n");
 const safe = s => s.replace(/<\/script/gi, "<\\/script");
 
@@ -28,7 +29,7 @@ const page = rd("manager2/game.html")
   .replace("/*__LIVE__*/", () => safe(rd("manager2/live-map.js") + "\n" + rd("manager2/live-ui.js")));
 
 fs.mkdirSync(path.join(here, "dist"), { recursive: true });
-fs.writeFileSync(path.join(here, "dist/play.html"), page);
+fs.writeFileSync(path.join(here, "dist/play.html"), "<meta charset=\"utf-8\">\n" + page);
 
 // Version installable : en-tête complet, manifeste, cache hors ligne.
 const out = path.join(repo, "cdl-manager-v2");
@@ -39,7 +40,7 @@ const html = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CDL Manager</title>
-<meta name="theme-color" content="#0c1417">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CDL Manager 2">
@@ -57,7 +58,7 @@ fs.writeFileSync(path.join(out, "index.html"), html);
 fs.writeFileSync(path.join(out, "manifest.webmanifest"), JSON.stringify({
   name: "CDL Manager 2", short_name: "CDL Manager 2", description: "Gestion d'une organisation CDL façon Esports Manager, projet de fan non officiel.",
   lang: "fr", start_url: "./index.html", scope: "./", display: "standalone", orientation: "any",
-  background_color: "#0c1417", theme_color: "#0c1417",
+  background_color: "#000000", theme_color: "#000000",
   icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" }, { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }],
 }, null, 1));
 fs.writeFileSync(path.join(out, "sw.js"), `// Garde le jeu en cache pour jouer hors connexion.
