@@ -797,7 +797,7 @@ function fightRating(p, mode, mapIdx) {
   let r = 56 + s * 1.8;
   r += (p.mast[mode] - 65) * .09;
   r += p.form * .6 + (p.morale - 60) * .05 + (p.m.conf - 12) * .12;
-  let fat = Math.max(0, p.fatigue - 40) * .08;
+  let fat = Math.max(0, p.fatigue - 60) * .06;
   if (mapIdx >= 3) fat += Math.max(0, 12 - p.m.stam) * .25;
   return r - fat;
 }
@@ -1094,6 +1094,29 @@ const FX = {
     p.salary = f.salary; p.until = S.season + f.years; p.morale = clamp(p.morale + 6, 5, 100);
     return `${p.name} prolonge jusqu'en ${p.until}.`;
   },
+  // Effet générique des événements : équipe, joueur, argent, fans, cohésion, maîtrise, patch, pari.
+  mix(S, f) {
+    if (f.gamble) { const g = R() < f.gamble.p ? f.gamble.win : f.gamble.lose; return FX.mix(S, Object.assign({}, g)); }
+    const ut = S.teams[S.userTeam], st = starters(S, S.userTeam);
+    const applyP = (p, e) => {
+      if (!p || !e) return;
+      if (e.morale) p.morale = clamp(p.morale + e.morale, 5, 100);
+      if (e.fatigue) p.fatigue = clamp(p.fatigue + e.fatigue, 0, 100);
+      if (e.form) p.form = clamp(p.form + e.form, -3, 3);
+      if (e.mast) for (const [m, v] of Object.entries(e.mast)) p.mast[m] = clamp(p.mast[m] + v, 30, 95);
+      if (e.salary) p.salary = Math.round(p.salary * (1 + e.salary) / 1000) * 1000;
+    };
+    if (f.team) for (const p of st) applyP(p, f.team);
+    if (f.pid) applyP(S.players[f.pid], f.player);
+    if (f.pid2) applyP(S.players[f.pid2], f.player2);
+    if (f.chem) ut.chem = clamp(ut.chem + f.chem, 10, 100);
+    if (f.money) money(S, f.money, f.cat || (f.money > 0 ? "Gains" : "Fonctionnement"), f.why || "Événement");
+    if (f.fans) S.fans = Math.max(1000, S.fans + f.fans);
+    if (f.meta) S.meta = { season: S.season, w: Object.assign({}, (S.meta && S.meta.season === S.season && S.meta.w) || {}, f.meta) };
+    if (f.sign) { const p = S.players[f.sign]; if (p && !p.teamId && ut.roster.length < 6) { p.teamId = ut.id; ut.roster.push(p.id); p.salary = f.salaryAmt || salaryAsk(p); p.until = S.season; addNews(S, `${p.name} signe à ${ut.name}.`); } else return "Signature impossible (effectif complet ou joueur déjà parti)."; }
+    if (f.news) addNews(S, f.news);
+    return f.text || null;
+  },
   none() { return null; },
 };
 
@@ -1170,7 +1193,7 @@ function nextDay(S) {
   const wd = dow(S.date);
   const ut = S.teams[S.userTeam];
   // Récupération quotidienne
-  for (const id of S.order) for (const pid of S.teams[id].roster) { const p = S.players[pid]; p.fatigue = clamp(p.fatigue - (id === S.userTeam ? 2.2 + S.facility * .6 : 3), 0, 100); }
+  for (const id of S.order) for (const pid of S.teams[id].roster) { const p = S.players[pid]; p.fatigue = clamp(p.fatigue - (id === S.userTeam ? 3.2 + S.facility * .6 : 3.5), 0, 100); }
   // Entraînement du lundi au jeudi
   if (wd >= 1 && wd <= 4) trainDay(S);
   // Le lundi : salaires et marchandising
@@ -1198,7 +1221,7 @@ function trainDay(S) {
     if (p.traits.includes("bosseur")) g *= 1.25;
     if (p.traits.includes("streamer")) g *= .85;
     for (const k of focus) p.a[k] = clamp(Math.round((p.a[k] + g / focus.length * rnd(.6, 1.4)) * 1000) / 1000, 1, 20);
-    p.fatigue = clamp(p.fatigue + 3, 0, 100);
+    p.fatigue = clamp(p.fatigue + 1.2, 0, 100);
   }
   // Les équipes IA progressent aussi, plus simplement.
   if (R() < .25) for (const oid of S.order) if (oid !== tid) for (const p of starters(S, oid)) { const k = pick(ATTR_KEYS); p.a[k] = clamp(r1(p.a[k] + growth(p) * .5), 1, 20); }
@@ -1216,37 +1239,32 @@ function setFocus(S, pid, keys) { const p = S.players[pid]; if (!p) return; p.fo
 
 /* ---------- Événements aléatoires ---------- */
 const EVENTS = [
-  {
-    w: 1, when: S => true,
+  { key: "banc", w: 1, when: S => S.teams[S.userTeam].roster.length > 4,
     make(S) {
       const p = pick(S.teams[S.userTeam].roster.slice(4).map(id => S.players[id])); if (!p) return null;
       return { from: p.name, subject: "Je veux jouer", kind: "player", pid: p.id, body: `${p.name} est frustré d'être sur le banc et demande une explication.`, options: [
         { id: "a", label: "Lui promettre sa chance", sub: "Moral +12. Il attendra des minutes.", fx: { k: "morale", pid: p.id, d: 12, text: `${p.name} reprend espoir.` } },
         { id: "b", label: "Lui dire de bosser", sub: "Moral -6, mais le groupe apprécie la fermeté.", fx: { k: "morale", pid: p.id, d: -6, chem: 2, text: "Le message est passé." } },
       ] };
-    },
-  },
-  {
-    w: 1.2, when: S => true,
+    } },
+  { key: "interview", w: .7, when: S => true,
     make(S) {
-      return { from: "Médias", subject: "Interview avant le prochain match", kind: "media", body: "Un média CDL te demande ton avis sur ton prochain adversaire.", options: [
+      const ne = nextEvent(S); const pr = ne && ne.pairs && ne.pairs.find(x => x.includes(S.userTeam));
+      const o = pr ? S.teams[pr[0] === S.userTeam ? pr[1] : pr[0]] : null;
+      return { from: "Médias", subject: o ? `Interview avant ${o.tag}` : "Interview avant le prochain match", kind: "media", body: o ? `Un média CDL te demande ton avis sur ${o.name}.` : "Un média CDL te demande ton avis sur ton prochain adversaire.", options: [
         { id: "a", label: "Trash talk", sub: "+3 000 fans, l'équipe est sous pression (moral -3).", fx: { k: "team", fans: 3000, morale: -3, text: "Ta phrase tourne partout sur X." } },
         { id: "b", label: "Rester humble", sub: "Moral +3.", fx: { k: "team", morale: 3, text: "Réponse propre, rien à signaler." } },
         { id: "c", label: "Hype ton équipe", sub: "+1 500 fans, moral +1.", fx: { k: "team", fans: 1500, morale: 1, text: "Les fans adorent." } },
       ] };
-    },
-  },
-  {
-    w: .8, when: S => true,
+    } },
+  { key: "soiree", w: .7, when: S => true,
     make(S) {
       return { from: "Joueurs", subject: "Soirée d'équipe ?", kind: "team", body: "Les joueurs proposent une sortie tous ensemble ce week-end.", options: [
         { id: "a", label: "Payer la soirée (8 000 $)", sub: "Cohésion +4, moral +4.", fx: { k: "team", chem: 4, morale: 4, cost: 8000, cat: "Fonctionnement", why: "Sortie d'équipe", text: "Bonne ambiance au Basecamp." } },
         { id: "b", label: "Refuser, on se concentre", sub: "Moral -2, fatigue -5.", fx: { k: "team", morale: -2, fatigue: -5, text: "Week-end calme." } },
       ] };
-    },
-  },
-  {
-    w: .9, when: S => S.teams[S.userTeam].roster.length > 4,
+    } },
+  { key: "offre", w: .8, when: S => S.teams[S.userTeam].roster.length > 4,
     make(S) {
       const mine = S.teams[S.userTeam].roster.map(id => S.players[id]);
       const p = pick(mine); const buyers = S.order.filter(id => id !== S.userTeam && S.teams[id].cash > 200000);
@@ -1257,10 +1275,8 @@ const EVENTS = [
         { id: "a", label: `Accepter (${fmtMoney(fee)})`, sub: `${p.name} part immédiatement.`, fx: { k: "sell", pid: p.id, tid: t.id, fee } },
         { id: "b", label: "Refuser", sub: `${p.name} est content qu'on le garde (moral +4).`, fx: { k: "morale", pid: p.id, d: 4 } },
       ] };
-    },
-  },
-  {
-    w: .7, when: S => true,
+    } },
+  { key: "contrat", w: .7, when: S => true,
     make(S) {
       const p = starters(S, S.userTeam).find(x => x.until <= S.season && !x.askedExt); if (!p) return null;
       p.askedExt = true;
@@ -1269,25 +1285,172 @@ const EVENTS = [
         { id: "a", label: `Prolonger 2 ans à ${fmtMoney(sal)}`, sub: "Il reste et son moral monte.", fx: { k: "extend", pid: p.id, salary: sal, years: 2 } },
         { id: "b", label: "On en reparle plus tard", sub: "Moral -5.", fx: { k: "morale", pid: p.id, d: -5 } },
       ] };
-    },
-  },
-  {
-    w: .6, when: S => true,
+    } },
+  { key: "epuise", w: .6, when: S => starters(S, S.userTeam).some(p => p.fatigue >= 60),
     make(S) {
-      const p = pick(starters(S, S.userTeam)); if (!p) return null;
-      return { from: "Staff", subject: `${p.name} est épuisé`, kind: "staff", pid: p.id, body: `${p.name} enchaîne les scrims tard le soir et dort peu. Son niveau risque de baisser.`, options: [
+      const p = starters(S, S.userTeam).filter(x => x.fatigue >= 60).sort((a, b) => b.fatigue - a.fatigue)[0]; if (!p) return null;
+      return { from: "Staff", subject: `${p.name} est fatigué`, kind: "staff", pid: p.id, body: `${p.name} enchaîne les scrims tard le soir et dort peu. Son niveau risque de baisser.`, options: [
         { id: "a", label: "Lui donner deux jours off", sub: "Fatigue -25, moral +3.", fx: { k: "morale", pid: p.id, d: 3, fat: -25, text: `${p.name} souffle un peu.` } },
         { id: "b", label: "Il doit tenir", sub: "Moral -4.", fx: { k: "morale", pid: p.id, d: -4 } },
       ] };
-    },
-  },
+    } },
+  { key: "bootcamp", w: .6, when: S => S.money > 60000,
+    make(S) {
+      const city = pick(["Dallas", "Las Vegas", "Atlanta", "Toronto", "Paris"]);
+      return { from: "Head coach", subject: `Bootcamp à ${city} ?`, kind: "staff", body: `Le coach propose dix jours de bootcamp à ${city} : scrims tous les jours contre les meilleures équipes, gros travail sur les modes.`, options: [
+        { id: "a", label: "Payer le bootcamp (25 000 $)", sub: "Maîtrise +4 dans tous les modes, cohésion +5, fatigue +8.", fx: { k: "mix", money: -25000, cat: "Fonctionnement", why: `Bootcamp à ${city}`, chem: 5, team: { fatigue: 8, mast: { HP: 4, SND: 4, HJK: 4 } }, text: "L'équipe part en bootcamp." } },
+        { id: "b", label: "Rester au Basecamp", sub: "Pas de dépense.", fx: { k: "mix", text: "On reste à la maison." } },
+      ] };
+    } },
+  { key: "scrims", w: .8, when: S => true,
+    make(S) {
+      const t = S.teams[pick(S.order.filter(id => id !== S.userTeam))];
+      return { from: t.name, subject: `Scrims avec ${t.tag}`, kind: "team", body: `${t.name} propose une semaine de scrims. Bon entraînement, mais ils verront aussi tes stratégies.`, options: [
+        { id: "a", label: "Accepter", sub: "Maîtrise HP et S&D +2, fatigue +4.", fx: { k: "mix", team: { fatigue: 4, mast: { HP: 2, SND: 2 } }, text: `Grosse semaine de scrims contre ${t.tag}.` } },
+        { id: "b", label: "Accepter mais cacher nos plans", sub: "Maîtrise +1, moral +1.", fx: { k: "mix", team: { morale: 1, mast: { HP: 1, SND: 1, HJK: 1 } }, text: "Scrims tranquilles, rien montré." } },
+        { id: "c", label: "Refuser", sub: "Rien ne change.", fx: { k: "mix" } },
+      ] };
+    } },
+  { key: "stream", w: .7, when: S => true,
+    make(S) {
+      const p = pick(S.teams[S.userTeam].roster.map(id => S.players[id])); if (!p) return null;
+      return { from: p.name, subject: "Je veux streamer plus", kind: "player", pid: p.id, body: `${p.name} voudrait streamer tous les soirs : sa communauté grossit et un partenaire lui propose un contrat.`, options: [
+        { id: "a", label: "Accepter", sub: "+4 000 fans, +6 000 $ pour le club, fatigue +8 pour lui.", fx: { k: "mix", pid: p.id, player: { fatigue: 8, morale: 6 }, fans: 4000, money: 6000, why: `Stream de ${p.name}`, text: `${p.name} lance ses streams du soir.` } },
+        { id: "b", label: "Deux soirs par semaine", sub: "+1 500 fans, moral +2.", fx: { k: "mix", pid: p.id, player: { morale: 2, fatigue: 2 }, fans: 1500, text: "Compromis trouvé." } },
+        { id: "c", label: "Refuser, priorité au jeu", sub: "Moral -6.", fx: { k: "mix", pid: p.id, player: { morale: -6 }, text: `${p.name} n'est pas ravi.` } },
+      ] };
+    } },
+  { key: "polemique", w: .5, when: S => true,
+    make(S) {
+      const p = pick(S.teams[S.userTeam].roster.map(id => S.players[id])); if (!p) return null;
+      return { from: "Communication", subject: `Polémique autour de ${p.name}`, kind: "media", pid: p.id, body: `Un message de ${p.name} après une défaite en ranked fait le tour des réseaux. Les fans attendent une réaction du club.`, options: [
+        { id: "a", label: "Le sanctionner publiquement", sub: "Fans +1 000, son moral -8.", fx: { k: "mix", pid: p.id, player: { morale: -8 }, fans: 1000, text: "Le club a réagi vite." } },
+        { id: "b", label: "Le défendre", sub: "Son moral +5, cohésion +2, fans -2 000.", fx: { k: "mix", pid: p.id, player: { morale: 5 }, chem: 2, fans: -2000, text: "Le vestiaire apprécie." } },
+        { id: "c", label: "Ne rien dire", sub: "Fans -800.", fx: { k: "mix", fans: -800, text: "Ça finira par passer." } },
+      ] };
+    } },
+  { key: "rumeur", w: .5, when: S => true,
+    make(S) {
+      const p = starters(S, S.userTeam).sort((a, b) => note(b) - note(a))[0]; if (!p) return null;
+      const t = S.teams[pick(S.order.filter(id => id !== S.userTeam))];
+      return { from: "Médias", subject: `Rumeur : ${p.name} vers ${t.tag} ?`, kind: "media", pid: p.id, body: `Un insider affirme que ${t.name} veut ${p.name} la saison prochaine. Le joueur ne dit rien pour l'instant.`, options: [
+        { id: "a", label: "Lui parler en privé", sub: "Son moral +6.", fx: { k: "mix", pid: p.id, player: { morale: 6 }, text: `${p.name} assure qu'il est bien ici.` } },
+        { id: "b", label: "Démentir publiquement", sub: "Fans +600, son moral -2.", fx: { k: "mix", pid: p.id, player: { morale: -2 }, fans: 600, text: "Le club dément." } },
+      ] };
+    } },
+  { key: "patch", w: .35, when: S => !(S.meta && S.meta.season === S.season),
+    make(S) {
+      const up = R() < .5 ? "SMG" : "AR", down = up === "SMG" ? "AR" : "SMG";
+      return { from: "CDL", subject: `Mise à jour : les ${up} renforcées`, kind: "comp", body: `Le dernier patch rend les ${up} plus fortes et affaiblit un peu les ${down}, pour le reste de la saison. Les équipes qui s'adaptent vite prennent l'avantage.`, options: [
+        { id: "a", label: "Revoir nos plans tout de suite", sub: "Maîtrise +2 dans tous les modes, fatigue +5.", fx: { k: "mix", meta: { [up]: 1.06, [down]: .95 }, team: { fatigue: 5, mast: { HP: 2, SND: 2, HJK: 2 } }, text: "Le staff a revu les plans." } },
+        { id: "b", label: "On garde nos habitudes", sub: "Rien de plus.", fx: { k: "mix", meta: { [up]: 1.06, [down]: .95 }, text: "Pas de changement chez nous." } },
+      ] };
+    } },
+  { key: "fans", w: .6, when: S => true,
+    make(S) {
+      return { from: "Communauté", subject: "Rencontre avec les fans", kind: "team", body: "Une boutique gaming propose d'organiser une séance de dédicaces avec tes joueurs.", options: [
+        { id: "a", label: "Organiser (6 000 $)", sub: "+5 000 fans, moral +2, fatigue +3.", fx: { k: "mix", money: -6000, cat: "Marketing", why: "Rencontre avec les fans", fans: 5000, team: { morale: 2, fatigue: 3 }, text: "Grosse affluence !" } },
+        { id: "b", label: "Pas maintenant", sub: "Fans -300.", fx: { k: "mix", fans: -300 } },
+      ] };
+    } },
+  { key: "merch", w: .45, when: S => S.money > 30000,
+    make(S) {
+      return { from: "Commercial", subject: "Nouvelle collection de maillots", kind: "sponsor", body: "Le service commercial veut lancer une collection limitée. Ça peut rapporter gros, ou faire un flop.", options: [
+        { id: "a", label: "Lancer la collection (15 000 $)", sub: "6 chances sur 10 de rapporter environ 40 000 $.", fx: { k: "mix", gamble: { p: .6, win: { money: 25000, why: "Collection de maillots", fans: 2500, text: "Rupture de stock : succès !" }, lose: { money: -10000, why: "Collection de maillots", text: "La collection se vend mal." } } } },
+        { id: "b", label: "Trop risqué", sub: "Rien ne change.", fx: { k: "mix" } },
+      ] };
+    } },
+  { key: "materiel", w: .5, when: S => true,
+    make(S) {
+      const p = pick(starters(S, S.userTeam)); if (!p) return null;
+      return { from: "Staff", subject: `Le PC de ${p.name} a lâché`, kind: "staff", pid: p.id, body: `La config de ${p.name} a grillé pendant les scrims. Il joue sur une machine de secours.`, options: [
+        { id: "a", label: "Acheter une config neuve (4 000 $)", sub: "Problème réglé.", fx: { k: "mix", money: -4000, cat: "Fonctionnement", why: "Matériel", pid: p.id, player: { morale: 2 }, text: "Nouvelle config installée." } },
+        { id: "b", label: "Faire avec la machine de secours", sub: "Sa forme baisse un peu.", fx: { k: "mix", pid: p.id, player: { form: -1, morale: -3 }, text: `${p.name} râle mais s'adapte.` } },
+      ] };
+    } },
+  { key: "talent", w: .5, when: S => S.teams[S.userTeam].roster.length < 6,
+    make(S) {
+      const p = Object.values(S.players).filter(x => !x.teamId && x.age <= 21).sort((a, b) => b.pot - a.pot)[0]; if (!p) return null;
+      const sal = Math.round(salaryAsk(p) * .8 / 1000) * 1000;
+      return { from: "Recruteur", subject: `Un jeune talent : ${p.name}`, kind: "transfer", pid: p.id, body: `${p.name} (${p.age} ans, ${ROLES[p.role].long}, note ${note(p)}) cartonne en Challengers. Il rêve de CDL et accepterait ${fmtMoney(sal)} par an.`, options: [
+        { id: "a", label: `Le signer (${fmtMoney(sal)}, 1 an)`, sub: "Il rejoint ton banc.", fx: { k: "mix", sign: p.id, salaryAmt: sal, text: `${p.name} signe chez toi.` } },
+        { id: "b", label: "Le suivre de loin", sub: "Rien ne change.", fx: { k: "mix" } },
+      ] };
+    } },
+  { key: "strat", w: .6, when: S => true,
+    make(S) {
+      const m = pick(["HP", "SND", "HJK"]), lab = { HP: "Hardpoint", SND: "Search & Destroy", HJK: "Hijack" }[m];
+      return { from: "Head coach", subject: `Nouvelles stratégies en ${lab}`, kind: "staff", body: `Le coach a préparé de nouvelles stratégies en ${lab} et veut y consacrer la semaine.`, options: [
+        { id: "a", label: "Toute la semaine dessus", sub: `Maîtrise ${lab} +4, fatigue +4.`, fx: { k: "mix", team: { fatigue: 4, mast: { [m]: 4 } }, text: `Semaine ${lab}.` } },
+        { id: "b", label: "Une séance seulement", sub: `Maîtrise ${lab} +1.`, fx: { k: "mix", team: { mast: { [m]: 1 } } } },
+      ] };
+    } },
+  { key: "conflit", w: .45, when: S => starters(S, S.userTeam).length >= 2,
+    make(S) {
+      const [p, q] = shuffle(starters(S, S.userTeam)).slice(0, 2);
+      return { from: "Head coach", subject: `Tension entre ${p.name} et ${q.name}`, kind: "team", pid: p.id, body: `${p.name} et ${q.name} se sont accrochés en vocal après un scrim raté. L'ambiance est tendue.`, options: [
+        { id: "a", label: "Organiser une discussion", sub: "Cohésion +3, leur moral -1.", fx: { k: "mix", chem: 3, pid: p.id, player: { morale: -1 }, pid2: q.id, player2: { morale: -1 }, text: "Ils se sont expliqués." } },
+        { id: "b", label: "Laisser couler", sub: "Cohésion -4.", fx: { k: "mix", chem: -4, text: "Le malaise reste." } },
+        { id: "c", label: `Donner raison à ${q.name}`, sub: `Moral de ${p.name} -8, de ${q.name} +4.`, fx: { k: "mix", pid: p.id, player: { morale: -8 }, pid2: q.id, player2: { morale: 4 }, text: "Décision tranchée." } },
+      ] };
+    } },
+  { key: "tournoi", w: .4, when: S => true,
+    make(S) {
+      return { from: "Organisateur", subject: "Tournoi en ligne avec cash prize", kind: "comp", body: "Un tournoi en ligne ouvert aux équipes CDL a lieu ce week-end. 30 000 $ pour le vainqueur.", options: [
+        { id: "a", label: "Y participer", sub: "Fatigue +6. 4 chances sur 10 de gagner.", fx: { k: "mix", gamble: { p: .4, win: { money: 30000, why: "Cash prize", fans: 3000, team: { fatigue: 6, morale: 5 }, text: "Tournoi gagné !" }, lose: { team: { fatigue: 6, morale: -2 }, text: "Éliminés en demi-finale." } } } },
+        { id: "b", label: "Repos ce week-end", sub: "Fatigue -4.", fx: { k: "mix", team: { fatigue: -4 } } },
+      ] };
+    } },
+  { key: "augmentation", w: .45, when: S => true,
+    make(S) {
+      const p = starters(S, S.userTeam).sort((a, b) => note(b) - note(a))[0]; if (!p || p.askedRaise === S.season) return null;
+      p.askedRaise = S.season;
+      return { from: p.name, subject: "Demande d'augmentation", kind: "contract", pid: p.id, body: `${p.name} estime valoir plus que ses ${fmtMoney(p.salary)} par an et demande 15 % de plus.`, options: [
+        { id: "a", label: "Accepter (+15 %)", sub: "Son moral +8.", fx: { k: "mix", pid: p.id, player: { salary: .15, morale: 8 }, text: `${p.name} est content.` } },
+        { id: "b", label: "Refuser", sub: "Son moral -8.", fx: { k: "mix", pid: p.id, player: { morale: -8 }, text: `${p.name} fait la tête.` } },
+      ] };
+    } },
+  { key: "documentaire", w: .4, when: S => true,
+    make(S) {
+      return { from: "Production", subject: "Un documentaire sur l'équipe ?", kind: "media", body: "Une chaîne veut filmer les coulisses de l'équipe pendant un mois.", options: [
+        { id: "a", label: "Accepter", sub: "+6 000 fans, +8 000 $, cohésion -2 (caméras partout).", fx: { k: "mix", fans: 6000, money: 8000, why: "Documentaire", chem: -2, text: "Le tournage commence." } },
+        { id: "b", label: "Refuser", sub: "Rien ne change.", fx: { k: "mix" } },
+      ] };
+    } },
+  { key: "voyage", w: 1.2, when: S => { const ne = nextEvent(S); return ne && ne.type === "lan" && daysBetween(S.date, ne.date) <= 4 && daysBetween(S.date, ne.date) >= 1; },
+    make(S) {
+      const ne = nextEvent(S);
+      return { from: "Logistique", subject: "Vol annulé avant le LAN", kind: "staff", body: `Le vol pour ${(SEASON_DATES.majors[ne.major] || SEASON_DATES.champs || {}).city || "le LAN"} est annulé. La seule autre option sans surcoût fait deux escales.`, options: [
+        { id: "a", label: "Payer un vol direct (10 000 $)", sub: "L'équipe arrive reposée.", fx: { k: "mix", money: -10000, cat: "Fonctionnement", why: "Vol direct", text: "Arrivée sans souci." } },
+        { id: "b", label: "Prendre les escales", sub: "Fatigue +10 pour les titulaires.", fx: { k: "mix", team: { fatigue: 10, morale: -2 }, text: "Voyage épuisant." } },
+      ] };
+    } },
+  { key: "analyse", w: .5, when: S => true,
+    make(S) {
+      return { from: "Analyste", subject: "Une faille chez nos adversaires", kind: "staff", body: "En revoyant les VOD, le staff a repéré des habitudes chez les prochains adversaires.", options: [
+        { id: "a", label: "Travailler le contre", sub: "Forme +1 pour les titulaires.", fx: { k: "mix", team: { form: 1 }, text: "Plan anti-adversaire prêt." } },
+        { id: "b", label: "Rester sur notre jeu", sub: "Moral +2.", fx: { k: "mix", team: { morale: 2 } } },
+      ] };
+    } },
+  { key: "sponsorlive", w: .45, when: S => S.sponsors && S.sponsors.length > 0,
+    make(S) {
+      const sp = pick(S.sponsors);
+      return { from: sp.name, subject: "Activation sponsor", kind: "sponsor", body: `${sp.name} demande un stream sponsorisé avec deux de tes joueurs.`, options: [
+        { id: "a", label: "Accepter", sub: "+12 000 $, fatigue +3.", fx: { k: "mix", money: 12000, cat: "Sponsors", why: `Activation ${sp.name}`, team: { fatigue: 3 }, text: "Stream bouclé." } },
+        { id: "b", label: "Refuser", sub: "Rien ne change.", fx: { k: "mix" } },
+      ] };
+    } },
 ];
+function daysBetween(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
 function maybeEvent(S) {
-  if (R() > .085) return;
+  if (R() > .09) return;
   if (pending(S).length >= 2) return;
-  const e = wpick(EVENTS.filter(x => x.when(S)), x => x.w); const m = e && e.make(S);
+  S.evCool = S.evCool || {};
+  // Pas deux fois le même événement à moins de 70 jours d'écart.
+  const ok = EVENTS.filter(x => !(S.evCool[x.key] && daysBetween(S.evCool[x.key], S.date) < 70) && x.when(S));
+  const e = wpick(ok, x => x.w); const m = e && e.make(S);
   if (!m) return;
-  if (m.subject.endsWith("épuisé")) { const p = S.players[m.pid]; if (p) p.fatigue = clamp(p.fatigue + 20, 0, 100); }
+  S.evCool[e.key] = S.date;
   msg(S, m);
 }
 
@@ -1454,7 +1617,7 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
     const ps = starters(S, tid);
     const exec = execution(S, tid);
     // Forme du jour de l'équipe sur cette map.
-    const day = gauss() * mapSpread() * .017;
+    const day = clamp(gauss() * mapSpread() * .006, -.1, .1);
     const s = {
       id: tid, tag: S.teams[tid].tag, exec, timeouts: 0, mom: 0, tilt: 0, day,
       plan: plans[i], tac: "equilibre",
@@ -1463,19 +1626,19 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
         const a = p.a;
         const aim = wpn === "AR" ? (a.ar * .6 + a.skill * .4) / 20 : (a.smg * .6 + a.skill * .4) / 20;
         let f = 1 + p.form * .012 + (p.morale - 60) * .0011 + (p.m.conf - 12) * .004 + (p.mast[mode] - 65) * .0022;
-        f -= Math.max(0, p.fatigue - 40) * .002 + (mapIdx >= 3 ? Math.max(0, 12 - p.m.stam) * .006 : 0);
+        f -= Math.max(0, p.fatigue - 60) * .0015 + (mapIdx >= 3 ? Math.max(0, 12 - p.m.stam) * .006 : 0);
         // Rôle mal adapté : un AR qui joue SMG perd en efficacité.
         f -= Math.max(0, roleNote(p, bestRole(p)) - roleNote(p)) * .02;
         return {
           id: p.id, name: p.name, role: p.role, slot: SLOT_OF[p.role], igl: p.igl, wpn, k: 0, d: 0, obj: 0, fb: 0, dmg: 0, side: i,
-          aim: clamp(aim * f + gauss() * .06, .2, 1.05), react: clamp(.5 - a.skill * .009 - a.move * .006, .16, .46), mv: a.move / 20, iq: a.iq / 20, ut: a.util / 20, cr: a.crea / 20, cl: a.clutch / 20, tiltR: p.m.tilt / 20,
+          aim: clamp(aim * f + gauss() * .06, .2, 1.05), react: clamp(.44 - a.skill * .006 - a.move * .004, .2, .4), mv: a.move / 20, iq: a.iq / 20, ut: a.util / 20, cr: a.crea / 20, cl: a.clutch / 20, tiltR: p.m.tilt / 20,
           x: 0, y: 0, px: 0, py: 0, face: i === 0 ? 0 : Math.PI, hp: HPMAX, alive: true, rt: 0, tgt: null, ready: 0, lastHit: -9, gren: 8 + R() * 10, fire: 0, jit: { x: (R() - .5) * 5, y: (R() - .5) * 5 }, multi: 0, multiT: -9,
         };
       }),
     };
     return s;
   };
-  const sim = { mode, map: mapName, L, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
+  const sim = { mode, map: mapName, L, meta: (S.meta && S.meta.season === S.season && S.meta.w) || {}, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
   if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, limit: 720, target: 250, acc: [0, 0], contested: false });
   if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, plantProg: 0, defProg: 0, site: "A", target: 6, planter: null, bomb: null, rounds: [], stackSite: "A", seenSite: null });
   if (mode === "HJK") { const mid = laneMid(L); Object.assign(sim, { pos: mid, spike: lanePt(L, mid), holder: -1, carrier: null, pause: 3, target: 200, limit: 600, x: 50, acc: [0, 0], deliveries: [0, 0], contested: false }); }
@@ -1552,6 +1715,7 @@ function goalFor(sim, s, p) {
     const j = p.jit;
     if (plan === "rotation" && sim.hillT >= 44 && (p.slot === "flank" || p.slot === "support")) return off(N, j.x * .6, j.y * .6);
     if (sim.hillT >= 55) return off(N, j.x, j.y);
+    if (s.regroup && Math.hypot(p.x - H.x, p.y - H.y) > 13) return off(lerpP(H, ownSpawn, .42), j.x, j.y * 1.5);
     if (plan === "spawns" && (p.slot === "entry" || p.slot === "flank")) return lerpP(H, enSpawn, p.slot === "entry" ? .42 : .3);
     if (p.slot === "long") return off(lerpP(H, ownSpawn, plan === "colline" ? .18 : .24), j.x * .4, j.y);
     if (p.slot === "support") return off(lerpP(H, ownSpawn, .08), j.x * .5, j.y * .6);
@@ -1615,7 +1779,7 @@ function stepMap(sim, dt) {
     p.px = p.x; p.py = p.y;
     if (sim.mode === "SND" && (p.id === sim.planter || p.defusing)) continue;
     const engaged = p.tgt && p.tgt.alive;
-    const sp = RUN * (.85 + p.mv * .3) * (engaged ? .25 : 1);
+    const sp = RUN * (.95 + p.mv * .1) * (engaged ? .25 : 1);
     // Contact : un ennemi tout proche mais caché derrière un mur, on va le chercher au lieu de rester planté.
     let goal = null;
     if (!engaged) {
@@ -1641,15 +1805,17 @@ function planAcc(sim, i) {
   if (sim.mode === "SND") {
     const att = sim.att, v = (SND_MATRIX[curPlan(sim, att)] || {})[curPlan(sim, 1 - att)] || 0;
     const ex = v >= 0 ? sim.sides[att].exec : sim.sides[1 - att].exec;
-    return (i === att ? v : -v) * .024 * ex;
+    return (i === att ? v : -v) * .022 * ex;
   }
   const T = PLANS[sim.mode], a = curPlan(sim, i), b = curPlan(sim, 1 - i);
-  if (T[a] && T[a].beats === b) return .075 * me.exec;
-  if (T[b] && T[b].beats === a) return -.075 * op.exec;
+  if (T[a] && T[a].beats === b) return .055 * me.exec;
+  if (T[b] && T[b].beats === a) return -.055 * op.exec;
   return 0;
 }
 function combat(sim, dt) {
   const pa = [planAcc(sim, 0), planAcc(sim, 1)];
+  // Gros écart au score : l'équipe menée prend plus de risques et s'adapte, celle qui mène se relâche un peu.
+  if (sim.mode !== "SND") { const gap = sim.score[0] - sim.score[1], k = clamp((Math.abs(gap) - (sim.mode === "HP" ? 60 : 50)) / 100, 0, .6) * .05; if (k) { const lead = gap > 0 ? 0 : 1; pa[lead] -= k; pa[1 - lead] += k; } }
   const L = sim.L;
   const all = shuffle(sim.sides[0].players.concat(sim.sides[1].players).filter(p => p.alive));
   // 1. Repérage : chaque joueur cherche l'ennemi visible le plus proche.
@@ -1663,8 +1829,9 @@ function combat(sim, dt) {
       if (d > WEAPONS[p.wpn].range + 4 || d > bd) continue;
       if (!los(L, p, e)) continue;
       // Chance de repérer : la distance, la lecture de jeu du joueur, la discrétion (créativité) de la cible.
-      let ch = dt * (2.4 - d / 26) * (.75 + p.iq * .5) * (e.slot === "flank" ? 1.1 - e.cr * .45 : 1);
+      let ch = dt * (2.4 - d / 26) * (.9 + p.iq * .2) * (e.slot === "flank" ? 1.02 - e.cr * .2 : 1);
       if (e.tgt === p) ch *= 2.2; // il me tire dessus
+      if (sim.mode === "HP" && sim.holder === e.side && e.inHill) ch *= 1.7; // les joueurs dans la zone sont à une place connue
       if (d < 6) ch = Math.max(ch, .9); // à bout portant, on se voit forcément
       if (R() < ch) { best = e; bd = d; }
     }
@@ -1677,12 +1844,12 @@ function combat(sim, dt) {
     if (p.ready > 0) { p.ready -= dt; p.fire = 0; continue; }
     const e = p.tgt, s = sim.sides[p.side];
     const d = Math.hypot(e.x - p.x, e.y - p.y);
-    let acc = .3 + p.aim * .4 + s.day + s.mom - s.tilt * .02 + pa[p.side];
+    let acc = (sim.mode === "SND" ? .4 + p.aim * .24 : .45 + p.aim * .16) + s.day + (s.swing || 0) + s.mom - s.tilt * .02 + pa[p.side];
     if (e.tgt !== p) acc += .08;                           // la cible ne me voit pas
     if (sim.mode === "SND") { const al = aliveOf(s).length, en = aliveOf(sim.sides[1 - p.side]).length; if (al === 1 && en > 1) acc += (p.cl - .55) * .25; }
     acc -= e.mv * .06;                                      // une cible mobile est plus dure à toucher
     acc = clamp(acc, .12, .92);
-    const dmg = WEAPONS[p.wpn].dps(d) * dt * acc * (.85 + R() * .3);
+    const dmg = WEAPONS[p.wpn].dps(d) * (sim.meta[p.wpn] || 1) * dt * acc * (.85 + R() * .3);
     p.fire = .25; p.face = Math.atan2(e.y - p.y, e.x - p.x);
     hits.push({ p, e, dmg, d });
   }
@@ -1742,12 +1909,20 @@ function hpTick(sim, dt) {
   sim.hillT += dt;
   if (sim.hillT >= 60) {
     sim.hillT -= 60; sim.hill = (sim.hill + 1) % 5; sim.holder = -1;
+    // Chaque zone a sa propre dynamique : une équipe peut gagner une zone sur laquelle elle était moins bien partie.
+    for (const s of sim.sides) s.swing = clamp(gauss() * .07, -.14, .14);
     for (const s of sim.sides) for (const p of s.players) p.jit = { x: (R() - .5) * 5, y: (R() - .5) * 5 };
     ev(sim, "obj", `La zone tourne : P${sim.hill + 1}.`);
   }
   const H = sim.L.hills[sim.hill];
-  const inZ = s => s.players.filter(p => p.alive && Math.hypot(p.x - H.x, p.y - H.y) <= 6);
+  const inZ = s => s.players.filter(p => { p.inHill = p.alive && Math.hypot(p.x - H.x, p.y - H.y) <= 6; return p.inHill; });
   const a = inZ(sim.sides[0]), b = inZ(sim.sides[1]);
+  // Regroupement : l'équipe qui doit casser la zone attend d'être au moins 3 avant de repartir (pas d'arrivées une par une).
+  for (let i = 0; i < 2; i++) {
+    const s = sim.sides[i], alive = s.players.filter(p => p.alive).length;
+    if (sim.holder === 1 - i && alive < 3) s.waitT = (s.waitT || 0) + dt; else s.waitT = 0;
+    s.regroup = sim.holder === 1 - i && alive < 3 && s.waitT < 7;
+  }
   let h = -1;
   if (a.length && !b.length) h = 0; else if (b.length && !a.length) h = 1;
   sim.contested = a.length > 0 && b.length > 0;
@@ -1886,7 +2061,11 @@ function plansFor(S, tid, mode, map) {
 }
 function mapSimFor(S, ser) {
   const m = ser.plan[ser.maps.length];
-  return createMapSim(S, m.mode, m.map, [ser.a, ser.b], [plansFor(S, ser.a, m.mode, m.map), plansFor(S, ser.b, m.mode, m.map)], ser.maps.length);
+  // Forme de l'équipe sur toute la série (bon ou mauvais jour), en plus de la forme de chaque map.
+  if (!ser.form) ser.form = [clamp(gauss() * .04, -.08, .08), clamp(gauss() * .04, -.08, .08)];
+  const sim = createMapSim(S, m.mode, m.map, [ser.a, ser.b], [plansFor(S, ser.a, m.mode, m.map), plansFor(S, ser.b, m.mode, m.map)], ser.maps.length);
+  sim.sides.forEach((sd, i) => { sd.day += ser.form[i] * (m.mode === "SND" ? .7 : 1); });
+  return sim;
 }
 function recordMap(S, ser, sim) {
   const startPlans = sim.startPlans || null;
@@ -1945,7 +2124,7 @@ function applySeries(S, ser) {
       if (!won && p.traits.includes("fragile")) dm -= 3;
       if (!won && starters(S, tid).some(q => q.traits.includes("leader"))) dm += 1.5;
       p.morale = clamp(p.morale + dm, 5, 100);
-      p.fatigue = clamp(p.fatigue + 6 + ser.maps.length * 2, 0, 100);
+      p.fatigue = clamp(p.fatigue + 3 + ser.maps.length * 1.2, 0, 100);
     }
     S.teams[tid].chem = clamp(S.teams[tid].chem + (won ? 1 : -.4), 10, 100);
   }
