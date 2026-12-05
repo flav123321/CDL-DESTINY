@@ -682,29 +682,203 @@ function maybeEvent(S) {
   msg(S, m);
 }
 
-/* ---------- Simulation d'une map ---------- */
+/* ---------- Simulation d'une map : moteur spatial ----------
+   La carte fait 100 x 60 unités (grille de 50 x 30 cases de 2 unités). L'équipe 0 apparaît à gauche, l'équipe 1 à droite.
+   Les joueurs se déplacent vers un but qui dépend du mode, du plan et de leur rôle. Un duel n'a lieu que si deux joueurs
+   se voient : le premier qui repère l'autre tire en premier, les dégâts dépendent de l'arme, de la distance et de la visée. */
+const MW = 100, MH = 60, CS = 2, GW = 50, GH = 30;
+const RUN = 5.2;          // vitesse de course (unités par seconde)
+const HPMAX = 100;
+const RESPAWN = 5;
+function seedRng(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
+const LAYOUTS = {};
+const cellAt = (x, y) => clamp(Math.floor(y / CS), 0, GH - 1) * GW + clamp(Math.floor(x / CS), 0, GW - 1);
+const cellPos = c => ({ x: (c % GW) * CS + 1, y: Math.floor(c / GW) * CS + 1 });
+function layoutFor(map) {
+  if (LAYOUTS[map]) return LAYOUTS[map];
+  const r = seedRng(map + "#mw4");
+  let lay = null;
+  for (let tries = 0; tries < 20 && !lay; tries++) {
+    const blocks = [];
+    // Deux bandes de bâtiments séparent trois voies : haute, centrale, basse. La carte est symétrique gauche-droite.
+    const half = [];
+    const bands = [{ y: 15 + r() * 3, h: 6 + r() * 3 }, { y: 38 + r() * 3, h: 6 + r() * 3 }];
+    for (const bd of bands) {
+      let x = 13 + r() * 3;
+      while (x < 46) {
+        const w = Math.min(6 + r() * 10, 48.5 - x);
+        if (w > 2.5) half.push({ x, y: bd.y + (r() - .5) * 2, w, h: bd.h * (.75 + r() * .4), kind: "bat" });
+        x += w + 4.5 + r() * 3.5;
+      }
+    }
+    for (let i = 0; i < 7; i++) {
+      const lane = [7, 30, 53][i % 3] + (r() - .5) * 6;
+      const x = 16 + r() * 28;
+      if (Math.abs(lane - 30) < 4 && x > 42) continue;
+      half.push({ x, y: lane, w: 2 + r() * 2.5, h: 2 + r() * 2, kind: "box" });
+    }
+    for (const bl of half) { blocks.push(bl); blocks.push({ ...bl, x: 100 - bl.x - bl.w }); }
+    if (r() < .8) { const w = 6 + r() * 5; blocks.push({ x: 50 - w / 2, y: 26 + (r() - .5) * 4, w, h: 4 + r() * 3, kind: "bat" }); }
+    const g = new Uint8Array(GW * GH);
+    for (let c = 0; c < g.length; c++) {
+      const p = cellPos(c);
+      if (p.x < 12 || p.x > 88) continue;
+      for (const b of blocks) if (p.x > b.x - .6 && p.x < b.x + b.w + .6 && p.y > b.y - .6 && p.y < b.y + b.h + .6) { g[c] = 1; break; }
+    }
+    // Ne garde que les cases reliées au spawn de gauche.
+    const seen = new Uint8Array(GW * GH), q = [cellAt(4, 30)]; seen[q[0]] = 1;
+    while (q.length) { const c = q.pop(), cx = c % GW, cy = (c / GW) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue; const n = ny * GW + nx; if (!g[n] && !seen[n]) { seen[n] = 1; q.push(n); } } }
+    if (!seen[cellAt(96, 30)]) continue;
+    for (let i = 0; i < g.length; i++) if (!seen[i]) g[i] = 1;
+    const L = { map, blocks, g, fields: new Map() };
+    const snapP = (x, y) => snapFree(L, x, y);
+    // Zones de Hardpoint : la P1 au centre, puis elles tournent autour de la carte.
+    const jx = (r() - .5) * 8, jy = (r() - .5) * 4, jx2 = (r() - .5) * 8, jy2 = (r() - .5) * 4;
+    const hp = [[50, 30 + (r() - .5) * 4], [31 + jx, 9 + jy], [69 - jx, 51 - jy], [69 - jx2, 9 + jy2], [31 + jx2, 51 - jy2]];
+    L.hills = hp.map(([x, y]) => snapP(x, y));
+    L.sites = { A: snapP(71 + (r() - .5) * 6, 9 + (r() - .5) * 4), B: snapP(71 + (r() - .5) * 6, 51 + (r() - .5) * 4) };
+    L.stations = [snapP(4, 30), snapP(96, 30)];
+    L.spawns = [[0, 1, 2, 3].map(k => snapP(4 + (k % 2) * 3, 22 + k * 5.5)), [0, 1, 2, 3].map(k => snapP(96 - (k % 2) * 3, 22 + k * 5.5))];
+    L.center = snapP(50, 30);
+    L.flankSpawns = [[snapP(16, 6), snapP(16, 54)], [snapP(84, 6), snapP(84, 54)]];
+    // Chemin principal (pour dessiner la route) : de station à station.
+    L.lane = pathPoints(L, L.stations[0], L.stations[1]);
+    lay = L;
+  }
+  LAYOUTS[map] = lay;
+  return lay;
+}
+function snapFree(L, x, y) {
+  const cx0 = clamp(Math.floor(x / CS), 0, GW - 1), cy0 = clamp(Math.floor(y / CS), 0, GH - 1);
+  for (let rr = 0; rr < 30; rr++) for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
+    const nx = cx0 + dx, ny = cy0 + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+    if (!L.g[ny * GW + nx]) return { x: nx * CS + 1, y: ny * CS + 1 };
+  }
+  return { x: 50, y: 30 };
+}
+// Carte des distances (en cases) vers une cible : chaque joueur descend la pente.
+function field(L, pt) {
+  const t = cellAt(pt.x, pt.y);
+  let f = L.fields.get(t); if (f) return f;
+  f = new Uint16Array(GW * GH).fill(65535);
+  const q = new Int32Array(GW * GH); let h = 0, n = 0;
+  f[t] = 0; q[n++] = t;
+  while (h < n) {
+    const c = q[h++], cx = c % GW, cy = (c / GW) | 0, d = f[c] + 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      const k = ny * GW + nx; if (L.g[k] || f[k] <= d) continue;
+      if (dx && dy && (L.g[cy * GW + nx] || L.g[ny * GW + cx])) continue;
+      f[k] = d; q[n++] = k;
+    }
+  }
+  if (L.fields.size > 400) L.fields.clear();
+  L.fields.set(t, f);
+  return f;
+}
+function pathPoints(L, a, b) {
+  const f = field(L, b); const out = [{ x: a.x, y: a.y }];
+  let c = cellAt(a.x, a.y);
+  for (let i = 0; i < 200 && f[c] > 0; i++) { const n = bestNext(L, f, c); if (n === c) break; c = n; out.push(cellPos(c)); }
+  out.push({ x: b.x, y: b.y });
+  return out;
+}
+function bestNext(L, f, c) {
+  const cx = c % GW, cy = (c / GW) | 0; let best = c, bd = f[c];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+    const k = ny * GW + nx; if (L.g[k]) continue;
+    if (dx && dy && (L.g[cy * GW + nx] || L.g[ny * GW + cx])) continue;
+    if (f[k] < bd) { bd = f[k]; best = k; }
+  }
+  return best;
+}
+function los(L, a, b) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / .9);
+  for (let i = 1; i < n; i++) { if (L.g[cellAt(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)]) return false; }
+  return true;
+}
+function moveToward(L, p, goal, dist) {
+  if (!goal) return;
+  let rem = dist;
+  for (let guard = 0; guard < 6 && rem > 0; guard++) {
+    const dd = Math.hypot(goal.x - p.x, goal.y - p.y);
+    if (dd < .6) return;
+    const f = field(L, goal);
+    const c = cellAt(p.x, p.y);
+    let tgt;
+    if (f[c] <= 1 || los(L, p, goal) && dd < 6) tgt = goal;
+    else { const n = bestNext(L, f, c); tgt = n === c ? goal : cellPos(n); }
+    const d = Math.hypot(tgt.x - p.x, tgt.y - p.y);
+    if (d < 1e-3) return;
+    const st = Math.min(d, rem);
+    p.x += (tgt.x - p.x) / d * st; p.y += (tgt.y - p.y) / d * st; p.face = Math.atan2(tgt.y - p.y, tgt.x - p.x) || p.face;
+    rem -= st;
+  }
+}
+const off = (pt, dx, dy) => ({ x: pt.x + dx, y: pt.y + (dy || 0) });
+const lerpP = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/* Armes : dégâts par seconde selon la distance (unités de carte). */
+const WEAPONS = {
+  AR: { label: "AR", dps: d => d <= 22 ? 260 : d <= 40 ? 260 - (d - 22) * 2.5 : 210, range: 48 },
+  SMG: { label: "SMG", dps: d => d <= 10 ? 340 : d <= 22 ? 340 - (d - 10) * 9 : Math.max(110, 232 - (d - 22) * 7), range: 40 },
+};
+const SLOT_OF = { SMG: "entry", FSMG: "flank", AR: "long", FAR: "support" };
+
 function mapSpread() { const r = DATA && DATA.rules && DATA.rules.simulation; return (r && r.mapSpread) || 9; }
 function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
+  const L = layoutFor(mapName);
   const side = i => {
     const tid = ids[i];
     const ps = starters(S, tid);
+    const exec = execution(S, tid);
+    // Forme du jour de l'équipe sur cette map.
+    const day = gauss() * mapSpread() * .017;
     const s = {
-      id: tid, tag: S.teams[tid].tag, exec: execution(S, tid), timeouts: 0,
-      rating: teamRating(S, tid, mode, mapIdx) + gauss() * mapSpread(),
-      players: ps.map(p => ({ id: p.id, name: p.name, role: p.role, r: fightRating(p, mode, mapIdx), clutch: p.a.clutch, tilt: p.m.tilt, igl: p.igl, alive: true, dead: 0, k: 0, d: 0, obj: 0, fb: 0, dmg: 0 })),
-      plan: plans[i], tac: "equilibre", tilt: 0,
+      id: tid, tag: S.teams[tid].tag, exec, timeouts: 0, mom: 0, tilt: 0, day,
+      plan: plans[i], tac: "equilibre",
+      players: ps.map((p, k) => {
+        const wpn = p.role === "SMG" || p.role === "FSMG" ? "SMG" : "AR";
+        const a = p.a;
+        const aim = wpn === "AR" ? (a.ar * .6 + a.skill * .4) / 20 : (a.smg * .6 + a.skill * .4) / 20;
+        let f = 1 + p.form * .012 + (p.morale - 60) * .0011 + (p.m.conf - 12) * .004 + (p.mast[mode] - 65) * .0022;
+        f -= Math.max(0, p.fatigue - 40) * .002 + (mapIdx >= 3 ? Math.max(0, 12 - p.m.stam) * .006 : 0);
+        // Rôle mal adapté : un AR qui joue SMG perd en efficacité.
+        f -= Math.max(0, roleNote(p, bestRole(p)) - roleNote(p)) * .02;
+        return {
+          id: p.id, name: p.name, role: p.role, slot: SLOT_OF[p.role], igl: p.igl, wpn, k: 0, d: 0, obj: 0, fb: 0, dmg: 0, side: i,
+          aim: clamp(aim * f + gauss() * .06, .2, 1.05), react: clamp(.5 - a.skill * .009 - a.move * .006, .16, .46), mv: a.move / 20, iq: a.iq / 20, ut: a.util / 20, cr: a.crea / 20, cl: a.clutch / 20, tiltR: p.m.tilt / 20,
+          x: 0, y: 0, px: 0, py: 0, face: i === 0 ? 0 : Math.PI, hp: HPMAX, alive: true, rt: 0, tgt: null, ready: 0, lastHit: -9, gren: 8 + R() * 10, fire: 0, jit: { x: (R() - .5) * 5, y: (R() - .5) * 5 }, multi: 0, multiT: -9,
+        };
+      }),
     };
     return s;
   };
-  const sim = { mode, map: mapName, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], mom: [0, 0], events: [], seq: 0, usage: [{}, {}] };
-  if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, rot: 6, limit: 900 });
-  if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, site: "A", first: 20, target: 6, planter: null, fb: false, rounds: [] });
-  if (mode === "HJK") Object.assign(sim, { x: 50, holder: -1, carrier: null, pause: 6, target: 6, limit: 720 });
+  const sim = { mode, map: mapName, L, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
+  if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, limit: 720, target: 250, acc: [0, 0], contested: false });
+  if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, plantProg: 0, defProg: 0, site: "A", target: 6, planter: null, bomb: null, rounds: [], stackSite: "A", seenSite: null });
+  if (mode === "HJK") { const mid = laneMid(L); Object.assign(sim, { pos: mid, spike: lanePt(L, mid), holder: -1, carrier: null, pause: 3, target: 200, limit: 600, x: 50, acc: [0, 0], deliveries: [0, 0], contested: false }); }
   for (const i of [0, 1]) syncStyle(sim, i);
-  if (mode === "SND") resetRound(sim);
+  if (mode === "SND") resetRound(sim); else for (const s of sim.sides) s.players.forEach((p, k) => spawnAt(sim, p, k));
+  ev(sim, "info", `${E_MODES[mode]} sur ${mapName}.`);
   return sim;
 }
-// plan d'un côté : { HP } / { att, def } / { HJK }
+const E_MODES = { HP: "Hardpoint", SND: "Search & Destroy", HJK: "Hijack" };
+function spawnAt(sim, p, k) {
+  const L = sim.L, pts = sim.mode === "SND" ? L.spawns[p.side] : L.spawns[p.side].concat(L.flankSpawns[p.side]);
+  let sp = pts[k % 4];
+  if (sim.mode !== "SND") {
+    // On réapparaît sur le point de spawn le plus loin des ennemis.
+    const en = sim.sides[1 - p.side].players.filter(q => q.alive);
+    if (en.length) sp = pts.slice().sort((a, b) => Math.min(...en.map(e => Math.hypot(e.x - b.x, e.y - b.y))) - Math.min(...en.map(e => Math.hypot(e.x - a.x, e.y - a.y))))[0];
+  }
+  p.x = p.px = sp.x + (R() - .5) * 1.5; p.y = p.py = sp.y + (R() - .5) * 1.5;
+  p.hp = HPMAX; p.alive = true; p.tgt = null; p.ready = 0; p.face = p.side === 0 ? 0 : Math.PI;
+}
 function curPlan(sim, i) {
   const p = sim.sides[i].plan;
   if (sim.mode === "SND") return sim.att === i ? p.att : p.def;
@@ -715,22 +889,6 @@ function syncStyle(sim, i) {
   const table = sim.mode === "SND" ? (sim.att === i ? PLANS.SND_ATT : PLANS.SND_DEF) : PLANS[sim.mode];
   sim.sides[i].tac = table[k] ? table[k].style : "equilibre";
 }
-function planEdge(sim) {
-  // Avantage de plan pour le côté 0 (en unités de note), multiplié par la qualité d'exécution.
-  const A = sim.sides[0], B = sim.sides[1];
-  let e = 0;
-  if (sim.mode === "SND") {
-    const att = sim.att, a = curPlan(sim, att), d = curPlan(sim, 1 - att);
-    const v = (SND_MATRIX[a] || {})[d] || 0;
-    const ex = v >= 0 ? sim.sides[att].exec : sim.sides[1 - att].exec;
-    e = (att === 0 ? v : -v) * ex;
-  } else {
-    const T = PLANS[sim.mode], a = curPlan(sim, 0), b = curPlan(sim, 1);
-    if (T[a] && T[a].beats === b) e = PLAN_BONUS * A.exec;
-    else if (T[b] && T[b].beats === a) e = -PLAN_BONUS * B.exec;
-  }
-  return e;
-}
 function setPlan(sim, i, key) {
   const s = sim.sides[i];
   if (sim.mode === "SND") { if (sim.att === i) s.plan.att = key; else s.plan.def = key; }
@@ -739,201 +897,330 @@ function setPlan(sim, i, key) {
   const table = sim.mode === "SND" ? (sim.att === i ? PLANS.SND_ATT : PLANS.SND_DEF) : PLANS[sim.mode];
   ev(sim, "info", `${s.tag} passe en « ${table[key].label} ».`, { side: i });
 }
-function ev(sim, type, text, extra) { sim.events.push(Object.assign({ n: sim.seq++, t: sim.t, type, text }, extra || {})); }
+function ev(sim, type, text, extra) { sim.events.push(Object.assign({ n: sim.seq++, t: Math.round(sim.t), type, text }, extra || {})); }
 function aliveOf(s) { return s.players.filter(p => p.alive); }
 function timeout(sim, i) {
   const s = sim.sides[i]; if (s.timeouts >= 1) return false;
-  s.timeouts++; sim.mom[i] = .9; sim.mom[1 - i] = Math.min(0, sim.mom[1 - i]); s.tilt = 0;
+  s.timeouts++; s.mom = .05; s.tilt = 0;
   const g = s.players.find(p => p.igl);
   ev(sim, "info", `Temps mort pour ${s.tag}${g ? ` : ${g.name} recadre l'équipe` : ""}.`, { side: i });
   return true;
 }
-function killerWeight(sim, p) {
-  const m = sim.mode;
-  const mul = p.role === "SMG" ? (m === "SND" ? 1 : 1.25) : p.role === "FSMG" ? 1.1 : p.role === "AR" ? (m === "SND" ? 1.2 : 1.02) : 1.05;
-  return Math.pow(Math.max(1, p.r - 60), 2) * mul;
-}
-function fight(sim, defSide) {
-  const A = sim.sides[0], B = sim.sides[1];
-  const aA = aliveOf(A), aB = aliveOf(B);
-  if (!aA.length || !aB.length) return -1;
-  const styleMod = i => { const t = sim.sides[i].tac; return defSide === i ? (t === "prudent" ? 1.6 : t === "equilibre" ? .8 : 0) : (t === "agressif" ? 1.4 : t === "equilibre" ? .7 : -.4); };
-  let d = (A.rating - B.rating) + (sim.mom[0] - sim.mom[1]) + planEdge(sim) + styleMod(0) - styleMod(1) - A.tilt + B.tilt;
-  const avg = s => aliveOf(s).reduce((x, p) => x + p.r, 0) / Math.max(1, aliveOf(s).length);
-  d += (avg(A) - avg(B)) * .25;
-  if (sim.mode === "SND") {
-    d += (aA.length - aB.length) * 5;
-    // Clutch : le dernier en vie peut se transcender.
-    if (aA.length === 1 && aB.length > 1) d += (aA[0].clutch - 11) * .9;
-    if (aB.length === 1 && aA.length > 1) d -= (aB[0].clutch - 11) * .9;
-  }
-  const pA = sig(d / 19);
-  const w = R() < pA ? 0 : 1, l = 1 - w;
-  const W = sim.sides[w], L = sim.sides[l];
-  let n = 1 + (R() < .33 ? 1 : 0) + (R() < .12 ? 1 : 0);
-  if (W.tac === "agressif" || L.tac === "agressif") n += R() < .2 ? 1 : 0;
-  const killer = wpick(aliveOf(W), p => killerWeight(sim, p));
-  let kills = 0;
-  for (let i = 0; i < n; i++) {
-    const vs = aliveOf(L); if (!vs.length) break;
-    let v = sim.near && R() < .85 ? sim.near(killer.id, vs) : pick(vs);
-    const car = vs.find(p => p.id === sim.carrier);
-    if (car && v !== car && R() < (L.tac === "equilibre" ? .15 : L.tac === "agressif" ? .45 : .3)) v = car;
-    kill(sim, killer, v, w); kills++;
-  }
-  if (R() < .26 && aliveOf(L).length && aliveOf(W).length) {
-    const k2 = wpick(aliveOf(L), p => killerWeight(sim, p));
-    const v2 = sim.near && R() < .85 ? sim.near(k2.id, aliveOf(W)) : pick(aliveOf(W));
-    if (v2) kill(sim, k2, v2, l);
-  }
-  sim.mom[w] = clamp(sim.mom[w] + .3, -1.5, 1.5); sim.mom[l] = clamp(sim.mom[l] - .2, -1.5, 1.5);
-  if (kills >= 3) ev(sim, "big", `${killer.name} sort un ${kills === 3 ? "triple" : "quadruple"} kill !`, { side: w });
-  else if (kills === 2) ev(sim, "kill2", `Double kill pour ${killer.name}.`, { side: w });
-  return w;
-}
-function kill(sim, k, v, ws) {
-  k.k++; v.d++; v.alive = false; v.dead = sim.t; k.dmg += 100 + ri(0, 60);
-  ev(sim, "kill", `${k.name} élimine ${v.name}`, { side: ws, killer: k.id, victim: v.id });
-  if (sim.mode === "SND" && !sim.fb) { sim.fb = true; k.fb++; ev(sim, "obj", `Premier sang pour ${k.name}.`, { side: ws }); }
-  if (sim.mode === "HJK" && v.id === sim.carrier) { sim.carrier = null; sim.holder = -1; ev(sim, "obj", `${v.name} tombe avec le Data Spike !`, { side: ws }); }
-}
-function respawn(sim) { for (const s of sim.sides) for (const p of s.players) if (!p.alive && sim.t - p.dead >= 4) p.alive = true; }
 function resetRound(sim) {
-  for (const s of sim.sides) for (const p of s.players) p.alive = true;
-  sim.rt = 0;
-  sim.planted = false; sim.plantT = 0; sim.planter = null; sim.fb = false;
+  sim.rt = 0; sim.planted = false; sim.plantT = 0; sim.plantProg = 0; sim.defProg = 0; sim.planter = null; sim.bomb = null; sim.seenSite = null; sim.fbDone = false;
   for (const i of [0, 1]) syncStyle(sim, i);
-  const ap = curPlan(sim, sim.att), dp = curPlan(sim, 1 - sim.att);
-  // Site visé : un site chargé en défense est choisi au hasard ; le rush le trouve une fois sur deux.
+  const ap = curPlan(sim, sim.att);
   sim.site = R() < .5 ? "A" : "B";
   sim.stackSite = R() < .5 ? "A" : "B";
-  sim.first = ap === "rush" ? ri(8, 16) : ap === "lent" ? ri(26, 40) : ri(14, 28);
-  if (dp === "agressif") sim.first = Math.max(6, sim.first - 6);
+  sim.splitLane = sim.site === "A" ? 9 : 51;
+  // En S&D, les attaquants partent de gauche : l'équipe qui attaque change à chaque round.
+  for (const s of sim.sides) s.players.forEach((p, k) => {
+    const isAtt = s === sim.sides[sim.att];
+    const pts = sim.L.spawns[isAtt ? 0 : 1];
+    const sp = pts[k % 4];
+    p.x = p.px = sp.x; p.y = p.py = sp.y; p.hp = HPMAX; p.alive = true; p.tgt = null; p.ready = 0; p.face = isAtt ? 0 : Math.PI; p.gren = 6 + R() * 12;
+  });
+  sim.attPlan = ap;
 }
-function stepMap(sim) {
+
+/* ---------- Buts de déplacement selon le mode, le plan et le rôle ---------- */
+function goalFor(sim, s, p) {
+  const L = sim.L, i = p.side, k = s.players.indexOf(p);
+  const plan = curPlan(sim, i);
+  const ownSpawn = { x: i === 0 ? 6 : 94, y: 30 };
+  const enSpawn = { x: i === 0 ? 94 : 6, y: 30 };
+  const back = i === 0 ? -1 : 1;
+  if (sim.mode === "HP") {
+    const H = L.hills[sim.hill], N = L.hills[(sim.hill + 1) % 5];
+    const j = p.jit;
+    if (plan === "rotation" && sim.hillT >= 44 && (p.slot === "flank" || p.slot === "support")) return off(N, j.x * .6, j.y * .6);
+    if (sim.hillT >= 55) return off(N, j.x, j.y);
+    if (plan === "spawns" && (p.slot === "entry" || p.slot === "flank")) return lerpP(H, enSpawn, p.slot === "entry" ? .42 : .3);
+    if (p.slot === "long") return off(lerpP(H, ownSpawn, plan === "colline" ? .18 : .24), j.x * .4, j.y);
+    if (p.slot === "support") return off(lerpP(H, ownSpawn, .08), j.x * .5, j.y * .6);
+    return off(H, j.x * .6, j.y * .6);
+  }
+  if (sim.mode === "SND") {
+    const site = L.sites[sim.site], other = L.sites[sim.site === "A" ? "B" : "A"];
+    const att = sim.att === i;
+    if (att) {
+      if (sim.planted) {
+        const b = sim.bomb;
+        return { entry: off(b, -4, 3), flank: off(b, -3, -4), support: off(b, -9, 0), long: { x: b.x - 18, y: 30 } }[p.slot];
+      }
+      const laneY = sim.site === "A" ? 9 : 51, otherY = sim.site === "A" ? 51 : 9;
+      const go = { rush: 0, defaut: 32, lent: 52, split: 20 }[plan];
+      if (sim.rt >= go) {
+        if (plan === "split" && (p.slot === "flank" || p.slot === "long")) return sim.rt >= go + 6 ? off(site, -2, sim.site === "A" ? 4 : -4) : { x: site.x - 6, y: 30 };
+        return off(site, p.slot === "long" ? -10 : -1 + p.jit.x * .3, p.jit.y * .3);
+      }
+      if (plan === "split") return (p.slot === "entry" || p.slot === "support") ? { x: 55, y: laneY + (laneY < 30 ? 2 : -2) } : { x: 54, y: 30 };
+      const depth = plan === "lent" ? 32 : 44;
+      return { entry: { x: depth, y: 30 }, flank: { x: depth, y: otherY }, support: { x: depth - 4, y: laneY }, long: { x: depth - 10, y: 30 } }[p.slot];
+    }
+    // Défense
+    if (sim.planted) return off(sim.bomb, 2 + p.jit.x * .3, p.jit.y * .3);
+    const rot = sim.seenSite && sim.rt > 4;
+    const sA = L.sites.A, sB = L.sites.B;
+    if (plan === "stack") {
+      const st = L.sites[sim.stackSite], ot = L.sites[sim.stackSite === "A" ? "B" : "A"];
+      if (p.slot === "long") return rot ? off(L.sites[sim.seenSite], 6, 0) : off(ot, 4, 0);
+      return off(st, 3 + p.jit.x * .5, p.jit.y * .5);
+    }
+    if (plan === "agressif" && sim.rt < 26 && (p.slot === "entry" || p.slot === "flank")) return { x: 56, y: p.slot === "entry" ? 30 : (k % 2 ? 9 : 51) };
+    if (rot && (p.slot === "support" || p.slot === "entry")) return off(L.sites[sim.seenSite], 4, p.jit.y * .4);
+    return { entry: { x: 64, y: 30 }, flank: off(sA, 4, 2), support: off(sB, 4, -2), long: { x: 78, y: 30 } }[p.slot];
+  }
+  // Hijack : on se bat autour du Data Spike, on le pousse vers la Comm Station adverse.
+  const len = laneLen(L), spk = sim.spike;
+  const ahead = lanePt(L, sim.pos + (i === 0 ? 10 : -10)), behind = lanePt(L, sim.pos + (i === 0 ? -9 : 9));
+  if (plan === "push") return { entry: off(ahead, p.jit.x * .3, p.jit.y * .4), flank: off(lanePt(L, sim.pos + (i === 0 ? 5 : -5)), 0, p.jit.y), support: off(spk, p.jit.x * .3, p.jit.y * .3), long: off(spk, -back * -2, p.jit.y) }[p.slot];
+  if (plan === "intercept") return { entry: off(spk, p.jit.x * .3, p.jit.y * .3), flank: off(spk, 0, p.jit.y * .6), support: off(behind, 0, p.jit.y * .5), long: off(behind, back * 4, 0) }[p.slot];
+  return { entry: off(spk, p.jit.x * .3, p.jit.y * .3), flank: off(spk, p.jit.x * .3, p.jit.y * .5), support: off(spk, back * 3, p.jit.y * .4), long: off(behind, 0, p.jit.y * .3) }[p.slot];
+}
+
+/* ---------- Combat ---------- */
+function stepMap(sim, dt) {
+  dt = dt || .5;
   if (sim.done) return;
-  sim.t++;
-  for (const i of [0, 1]) { sim.mom[i] *= .985; sim.sides[i].tilt *= .995; }
-  if (sim.mode === "HP") stepHP(sim); else if (sim.mode === "SND") stepSND(sim); else stepHJK(sim);
+  sim.t += dt;
+  const A = sim.sides[0], B = sim.sides[1];
+  for (const s of sim.sides) { s.mom *= Math.pow(.985, dt * 2); s.tilt *= Math.pow(.995, dt * 2); }
+  if (sim.mode === "HP") hpTick(sim, dt);
+  if (sim.mode === "SND") sndTick(sim, dt);
+  if (sim.mode === "HJK") hjkTick(sim, dt);
+  if (sim.done) return;
+  // Réapparitions
+  if (sim.mode !== "SND") for (const s of sim.sides) s.players.forEach((p, k) => { if (!p.alive) { p.rt -= dt; if (p.rt <= 0) spawnAt(sim, p, k); } });
+  // Déplacements
+  for (const s of sim.sides) for (const p of s.players) {
+    if (!p.alive) continue;
+    p.px = p.x; p.py = p.y;
+    if (sim.mode === "SND" && (p.id === sim.planter || p.defusing)) continue;
+    const engaged = p.tgt && p.tgt.alive;
+    const sp = RUN * (.85 + p.mv * .3) * (engaged ? .25 : 1);
+    moveToward(sim.L, p, goalFor(sim, s, p), sp * dt);
+  }
+  // Repérage et tirs
+  combat(sim, dt);
+  // Récupération de la vie
+  for (const s of sim.sides) for (const p of s.players) if (p.alive && sim.t - p.lastHit > 4.5) p.hp = Math.min(HPMAX, p.hp + 60 * dt);
+}
+// Avantage tactique : le plan qui contre celui d'en face gagne plus souvent ses duels (lecture de jeu, timings).
+function planAcc(sim, i) {
+  const me = sim.sides[i], op = sim.sides[1 - i];
+  if (sim.mode === "SND") {
+    const att = sim.att, v = (SND_MATRIX[curPlan(sim, att)] || {})[curPlan(sim, 1 - att)] || 0;
+    const ex = v >= 0 ? sim.sides[att].exec : sim.sides[1 - att].exec;
+    return (i === att ? v : -v) * .024 * ex;
+  }
+  const T = PLANS[sim.mode], a = curPlan(sim, i), b = curPlan(sim, 1 - i);
+  if (T[a] && T[a].beats === b) return .075 * me.exec;
+  if (T[b] && T[b].beats === a) return -.075 * op.exec;
+  return 0;
+}
+function combat(sim, dt) {
+  const pa = [planAcc(sim, 0), planAcc(sim, 1)];
+  const L = sim.L;
+  const all = shuffle(sim.sides[0].players.concat(sim.sides[1].players).filter(p => p.alive));
+  // 1. Repérage : chaque joueur cherche l'ennemi visible le plus proche.
+  for (const p of all) {
+    if (p.tgt && (!p.tgt.alive || !los(L, p, p.tgt) || Math.hypot(p.tgt.x - p.x, p.tgt.y - p.y) > WEAPONS[p.wpn].range)) p.tgt = null;
+    if (p.tgt) continue;
+    let best = null, bd = 1e9;
+    for (const e of all) {
+      if (e.side === p.side) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d > WEAPONS[p.wpn].range + 4 || d > bd) continue;
+      if (!los(L, p, e)) continue;
+      // Chance de repérer : la distance, la lecture de jeu du joueur, la discrétion (créativité) de la cible.
+      let ch = dt * (2.4 - d / 26) * (.75 + p.iq * .5) * (e.slot === "flank" ? 1.1 - e.cr * .45 : 1);
+      if (e.tgt === p) ch *= 2.2; // il me tire dessus
+      if (R() < ch) { best = e; bd = d; }
+    }
+    if (best) { p.tgt = best; p.ready = p.react * (.8 + R() * .5); if (best.tgt !== p) p.surprise = true; else p.surprise = false; }
+  }
+  // 2. Tirs : tout le monde tire en même temps, les dégâts s'appliquent ensuite.
+  const hits = [];
+  for (const p of all) {
+    if (!p.alive || !p.tgt || !p.tgt.alive) { p.fire = 0; continue; }
+    if (p.ready > 0) { p.ready -= dt; p.fire = 0; continue; }
+    const e = p.tgt, s = sim.sides[p.side];
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    let acc = .3 + p.aim * .4 + s.day + s.mom - s.tilt * .02 + pa[p.side];
+    if (e.tgt !== p) acc += .08;                           // la cible ne me voit pas
+    if (sim.mode === "SND") { const al = aliveOf(s).length, en = aliveOf(sim.sides[1 - p.side]).length; if (al === 1 && en > 1) acc += (p.cl - .55) * .25; }
+    acc -= e.mv * .06;                                      // une cible mobile est plus dure à toucher
+    acc = clamp(acc, .12, .92);
+    const dmg = WEAPONS[p.wpn].dps(d) * dt * acc * (.85 + R() * .3);
+    p.fire = .25; p.face = Math.atan2(e.y - p.y, e.x - p.x);
+    hits.push({ p, e, dmg, d });
+  }
+  for (const h of shuffle(hits)) {
+    const { p, e, d } = h;
+    if (!e.alive) continue;
+    const dmg = h.dmg;
+    e.hp -= dmg; e.lastHit = sim.t; p.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
+    if (!e.tgt) { e.tgt = p; e.ready = e.react * 1.3; }
+    if (e.hp <= 0) kill(sim, p, e, p.wpn, d);
+  }
+  // 3. Grenades : un joueur lance sur un groupe d'ennemis repérés.
+  for (const p of all) {
+    if (!p.alive) continue;
+    p.gren -= dt; if (p.gren > 0) continue;
+    const en = sim.sides[1 - p.side].players.filter(e => e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 22);
+    if (!en.length) { p.gren = 1; continue; }
+    const tgt = en[Math.floor(R() * en.length)];
+    p.gren = 22 + R() * 14;
+    if (R() > .35 + p.ut * .45) continue; // grenade ratée
+    for (const e of en) {
+      const dd = Math.hypot(e.x - tgt.x, e.y - tgt.y);
+      if (dd > 4.5) continue;
+      const dmg = (70 + p.ut * 40) * (1 - dd / 6);
+      e.hp -= dmg; e.lastHit = sim.t;
+      if (e.hp <= 0) kill(sim, p, e, "GRE", Math.hypot(e.x - p.x, e.y - p.y));
+    }
+    ev(sim, "util", `Grenade de ${p.name}.`, { side: p.side, x: tgt.x, y: tgt.y });
+  }
+}
+function kill(sim, k, v, wpn, d) {
+  if (!v.alive) return;
+  const unaware = v.tgt !== k;
+  v.alive = false; v.hp = 0; v.rt = sim.mode === "HJK" ? 7 : RESPAWN; v.tgt = null; v.fire = 0; v.defusing = false;
+  k.k++; v.d++;
+  if (sim.t - k.multiT < 3.5) k.multi++; else k.multi = 1;
+  k.multiT = sim.t;
+  const why = wpn === "GRE" ? "à la grenade" : d < 9 ? "au corps à corps" : d > 30 ? "de loin" : "";
+  const tags = [];
+  if (unaware && wpn !== "GRE") tags.push("pris à revers");
+  ev(sim, "kill", `${k.name} élimine ${v.name}${why ? " " + why : ""}${tags.length ? ` (${tags.join(", ")})` : ""}`, { side: k.side, killer: k.id, victim: v.id, wpn, x: v.x, y: v.y });
+  if (k.multi === 2) ev(sim, "kill2", `Double kill pour ${k.name}.`, { side: k.side });
+  if (k.multi === 3) ev(sim, "big", `Triple kill pour ${k.name} !`, { side: k.side });
+  if (k.multi === 4) ev(sim, "big", `${k.name} efface toute l'équipe adverse !`, { side: k.side });
+  if (sim.mode === "SND") {
+    if (!sim.fbDone) { sim.fbDone = true; k.fb++; ev(sim, "obj", `Premier sang pour ${k.name}.`, { side: k.side }); }
+    if (v.id === sim.planter && !sim.planted) { sim.planter = null; sim.plantProg = 0; }
+  }
+  // Le tilt monte chez l'équipe qui perd ses joueurs.
+  const s = sim.sides[v.side]; s.tilt = clamp(s.tilt + .08 * (1.3 - v.tiltR), 0, 2.5);
+  sim.sides[k.side].mom = clamp(sim.sides[k.side].mom + .004, -.03, .03); s.mom = clamp(s.mom - .003, -.03, .03);
 }
 function finishMap(sim, w) { if (sim.done) return; sim.done = true; sim.winner = w; ev(sim, "end", `${sim.sides[w].tag} remporte ${sim.map} (${sim.score[0]}-${sim.score[1]}).`, { side: w }); }
-function stepHP(sim) {
-  respawn(sim);
-  sim.hillT++;
-  if (sim.hillT === 45) for (const i of [0, 1]) if (curPlan(sim, i) === "rotation" && R() < .6) ev(sim, "info", `${sim.sides[i].tag} envoie deux joueurs en avance vers P${(sim.hill + 1) % 5 + 1}.`, { side: i });
+
+/* ---------- Hardpoint ---------- */
+function hpTick(sim, dt) {
+  sim.hillT += dt;
   if (sim.hillT >= 60) {
-    sim.hillT = 0; sim.hill = (sim.hill + 1) % 5; sim.holder = -1; sim.rot = 7;
-    // Rotation anticipée : la zone suivante démarre souvent pour l'équipe qui est partie tôt.
-    const early = [0, 1].filter(i => curPlan(sim, i) === "rotation");
-    if (early.length === 1 && R() < .55 * sim.sides[early[0]].exec) { sim.holder = early[0]; sim.rot = 2; ev(sim, "obj", `${sim.sides[early[0]].tag} est déjà sur P${sim.hill + 1}.`, { side: early[0] }); }
-    else ev(sim, "obj", `La zone tourne : P${sim.hill + 1}.`);
+    sim.hillT -= 60; sim.hill = (sim.hill + 1) % 5; sim.holder = -1;
+    for (const s of sim.sides) for (const p of s.players) p.jit = { x: (R() - .5) * 5, y: (R() - .5) * 5 };
+    ev(sim, "obj", `La zone tourne : P${sim.hill + 1}.`);
   }
-  if (sim.rot > 0) { sim.rot--; return; }
-  const holdRate = sim.holder >= 0 && curPlan(sim, sim.holder) === "colline" ? .085 : .115;
-  const r = sim.holder < 0 ? .32 : holdRate * (sim.sides[1 - sim.holder].tac === "agressif" ? 1.25 : 1);
-  if (R() < r) {
-    const w = fight(sim, sim.holder);
-    if (w >= 0 && w !== sim.holder && aliveOf(sim.sides[w]).length) {
-      if (sim.holder >= 0) { ev(sim, "obj", `${sim.sides[w].tag} casse la zone !`, { side: w }); tiltHit(sim, 1 - w, .6); }
-      sim.holder = w;
-    }
-  }
-  if (sim.holder >= 0) {
-    const on = aliveOf(sim.sides[sim.holder]);
-    if (on.length) {
-      sim.score[sim.holder]++;
-      for (const p of on) p.obj++;
-      if (sim.score[sim.holder] >= 250) return finishMap(sim, sim.holder);
-    }
+  const H = sim.L.hills[sim.hill];
+  const inZ = s => s.players.filter(p => p.alive && Math.hypot(p.x - H.x, p.y - H.y) <= 6);
+  const a = inZ(sim.sides[0]), b = inZ(sim.sides[1]);
+  let h = -1;
+  if (a.length && !b.length) h = 0; else if (b.length && !a.length) h = 1;
+  sim.contested = a.length > 0 && b.length > 0;
+  if (h >= 0 && h !== sim.holder) { ev(sim, "obj", sim.holder >= 0 ? `${sim.sides[h].tag} casse la zone P${sim.hill + 1} !` : `${sim.sides[h].tag} prend la zone P${sim.hill + 1}.`, { side: h }); sim.holder = h; }
+  if (h < 0 && !sim.contested && sim.holder >= 0) sim.holder = -1;
+  if (h >= 0) {
+    sim.acc[h] += dt;
+    while (sim.acc[h] >= 1) { sim.acc[h] -= 1; sim.score[h]++; for (const p of (h ? b : a)) p.obj++; if (sim.score[h] >= sim.target) return finishMap(sim, h); }
   }
   if (sim.t >= sim.limit) finishMap(sim, sim.score[0] >= sim.score[1] ? 0 : 1);
 }
-function tiltHit(sim, i, v) {
-  const s = sim.sides[i];
-  const res = s.players.reduce((x, p) => x + p.tilt, 0) / s.players.length;
-  s.tilt = clamp(s.tilt + v * (1.4 - res / 20), 0, 4);
-}
-function stepSND(sim) {
-  sim.rt++;
+
+/* ---------- Search & Destroy ---------- */
+function sndTick(sim, dt) {
+  sim.rt += dt;
   const att = sim.att, def = 1 - att;
-  const A = sim.sides[att], Dd = sim.sides[def];
-  const ap = curPlan(sim, att), dp = curPlan(sim, def);
-  if (sim.rt === 1) {
-    const txt = { rush: `rush sur ${sim.site}`, defaut: "prend des infos partout", lent: "joue lentement", split: `split sur ${sim.site}` }[ap];
-    ev(sim, "info", `Round ${sim.round + 1} · ${A.tag} attaque et ${txt}.`, { side: att });
+  const A = sim.sides[att], D = sim.sides[def];
+  if (sim.rt <= dt + 1e-6) ev(sim, "info", `Round ${sim.round + 1} · ${A.tag} attaque (${PLANS.SND_ATT[curPlan(sim, att)].label}).`, { side: att });
+  const site = sim.L.sites[sim.site];
+  // Les défenseurs repèrent le site visé quand un attaquant y entre.
+  if (!sim.seenSite) for (const p of aliveOf(A)) if (Math.hypot(p.x - site.x, p.y - site.y) < 16 && aliveOf(D).some(d => los(sim.L, d, p))) { sim.seenSite = sim.site; ev(sim, "info", `${D.tag} a repéré l'attaque sur ${sim.site}.`, { side: def }); break; }
+  // Pose de la bombe
+  if (!sim.planted) {
+    const near = aliveOf(A).filter(p => Math.hypot(p.x - site.x, p.y - site.y) < 3.5);
+    const pl = sim.planter && near.find(p => p.id === sim.planter) || near[0];
+    if (pl) {
+      if (sim.planter !== pl.id) { sim.planter = pl.id; sim.plantProg = 0; }
+      sim.plantProg += dt;
+      if (sim.plantProg >= 5) { sim.planted = true; sim.plantT = sim.rt; sim.bomb = { x: site.x, y: site.y }; pl.obj++; ev(sim, "obj", `${pl.name} pose la bombe sur ${sim.site}.`, { side: att }); sim.planter = pl.id; }
+    } else { sim.planter = null; sim.plantProg = 0; }
+  } else {
+    // Désamorçage
+    const near = aliveOf(D).filter(p => Math.hypot(p.x - sim.bomb.x, p.y - sim.bomb.y) < 3);
+    for (const p of D.players) p.defusing = false;
+    if (near.length) { near[0].defusing = true; sim.defProg += dt; if (sim.defProg >= 7.5) { near[0].obj++; return endRound(sim, def, `${near[0].name} désamorce`); } }
+    else sim.defProg = 0;
   }
-  const aA = aliveOf(A).length, aD = aliveOf(Dd).length;
-  const plantFrom = ap === "rush" ? 20 : ap === "lent" ? 55 : 36;
-  // Contre un site chargé, le rush tombe sur le stack une fois sur deux.
-  if (sim.rt === sim.first && dp === "stack") ev(sim, "info", sim.site === sim.stackSite ? `${Dd.tag} attendait sur ${sim.site} !` : `${Dd.tag} est chargé sur l'autre site.`, { side: sim.site === sim.stackSite ? def : att });
-  if (!sim.planted && aA > 0 && sim.rt > plantFrom && R() < .07 + (aA - aD) * .02) {
-    sim.planted = true; sim.plantT = sim.rt;
-    const pl = wpick(aliveOf(A), p => p.role === "SMG" || p.role === "FSMG" ? 2 : 1);
-    pl.obj++; sim.planter = pl.id;
-    ev(sim, "obj", `${pl.name} pose la bombe sur ${sim.site}.`, { side: att });
-  }
-  let rate = .16 * (ap === "rush" ? 1.35 : ap === "lent" ? .8 : 1);
-  if (sim.rt >= sim.first && R() < rate) {
-    // Bonus ponctuel du site chargé quand il est le bon.
-    const saved = Dd.rating;
-    if (dp === "stack") Dd.rating += sim.site === sim.stackSite ? 4 : -3;
-    fight(sim, sim.planted ? att : def);
-    Dd.rating = saved;
-  }
-  const nA = aliveOf(A).length, nD = aliveOf(Dd).length;
-  let w = -1, why = "";
-  if (nD === 0) { w = att; why = "élimine toute l'équipe adverse"; }
-  else if (nA === 0) { w = def; if (sim.planted) { const df = pick(aliveOf(Dd)); df.obj++; why = `${df.name} désamorce`; } else why = "élimine toute l'équipe adverse"; }
-  else if (sim.planted && sim.rt - sim.plantT >= 45) { w = att; why = "fait exploser la bombe"; }
-  else if (!sim.planted && sim.rt >= 100) { w = def; why = "tient jusqu'à la fin du temps"; }
-  if (w >= 0) {
-    if ((w === att && (nA === 1)) || (w === def && nD === 1)) {
-      const hero = aliveOf(sim.sides[w])[0];
-      if (hero) ev(sim, "big", `Clutch de ${hero.name} !`, { side: w });
-    }
-    sim.score[w]++;
-    sim.rounds.push({ w, att, ap, dp, site: sim.site, planted: sim.planted });
-    sim.usage[att][ap] = (sim.usage[att][ap] || 0) + 1;
-    ev(sim, "round", `Round ${sim.round + 1} pour ${sim.sides[w].tag} : ${why}.`, { side: w });
-    tiltHit(sim, 1 - w, .45); sim.sides[w].tilt *= .7;
-    if (sim.score[w] >= sim.target) return finishMap(sim, w);
-    sim.round++; sim.att = 1 - sim.att;
-    if (sim.round === 6) ev(sim, "info", "Mi-temps : les équipes changent de côté.");
-    resetRound(sim);
-  }
+  const nA = aliveOf(A).length, nD = aliveOf(D).length;
+  if (nD === 0) return endRound(sim, att, "élimine toute l'équipe adverse");
+  if (nA === 0 && !sim.planted) return endRound(sim, def, "élimine toute l'équipe adverse");
+  if (sim.planted && sim.rt - sim.plantT >= 45) return endRound(sim, att, "fait exploser la bombe");
+  if (!sim.planted && sim.rt >= 90) return endRound(sim, def, "tient jusqu'à la fin du temps");
 }
-function stepHJK(sim) {
-  respawn(sim);
-  if (sim.pause > 0) { sim.pause--; return; }
-  const def = sim.holder < 0 ? -1 : 1 - sim.holder;
-  const pressure = def >= 0 && curPlan(sim, def) === "intercept" ? 1.2 : 1;
-  if (R() < (sim.holder < 0 ? .3 : .15 * pressure)) {
-    const w = fight(sim, def);
-    if (w >= 0 && w !== sim.holder && aliveOf(sim.sides[w]).length) {
-      const c = wpick(aliveOf(sim.sides[w]), p => p.role === "SMG" ? 2 : p.role === "FSMG" ? 1.6 : 1);
-      ev(sim, "obj", sim.holder < 0 ? `${c.name} (${sim.sides[w].tag}) récupère le Data Spike.` : `${c.name} reprend le Data Spike pour ${sim.sides[w].tag} !`, { side: w });
-      sim.holder = w; sim.carrier = c.id;
-    }
-  }
-  if (sim.holder >= 0 && sim.carrier) {
-    const sp = { push: 3.1, escorte: 2.3, intercept: 2.0 }[curPlan(sim, sim.holder)] || 2.3;
-    sim.x += sim.holder === 0 ? sp : -sp;
-    if (sim.x >= 100 || sim.x <= 0) {
-      const w = sim.holder;
-      const c = sim.sides[w].players.find(p => p.id === sim.carrier);
-      if (c) c.obj++;
-      sim.score[w]++;
-      ev(sim, "round", `Spike livré par ${c ? c.name : sim.sides[w].tag} pour ${sim.sides[w].tag} ! ${sim.score[0]}-${sim.score[1]}.`, { side: w });
-      tiltHit(sim, 1 - w, .5);
+function endRound(sim, w, why) {
+  const att = sim.att;
+  const al = aliveOf(sim.sides[w]);
+  if (al.length === 1 && aliveOf(sim.sides[1 - w]).length === 0 && sim.sides[w].players.filter(p => !p.alive).length >= 2) ev(sim, "big", `Clutch de ${al[0].name} !`, { side: w });
+  sim.score[w]++;
+  sim.rounds.push({ w, att, ap: curPlan(sim, att), dp: curPlan(sim, 1 - att), site: sim.site, planted: sim.planted });
+  sim.usage[att][curPlan(sim, att)] = (sim.usage[att][curPlan(sim, att)] || 0) + 1;
+  ev(sim, "round", `Round ${sim.round + 1} pour ${sim.sides[w].tag} : ${why}. ${sim.score[0]}-${sim.score[1]}.`, { side: w });
+  if (sim.score[w] >= sim.target) return finishMap(sim, w);
+  sim.round++; sim.att = 1 - sim.att;
+  if (sim.round === 5) ev(sim, "info", "Les équipes alternent l'attaque à chaque round.");
+  resetRound(sim);
+}
+
+/* ---------- Hijack ----------
+   Le Data Spike avance sur la route centrale. Une équipe le pousse vers la Comm Station adverse quand elle a des joueurs
+   autour et pas l'adversaire ; plus il y a de joueurs, plus il avance vite. Contesté, il s'arrête.
+   Points par seconde de poussée dans la moitié adverse (plus on est profond, plus ça rapporte), +60 à la livraison. Premier à 200. */
+function laneMid(L) { laneLen(L); if (L.laneMid != null) return L.laneMid; let best = 0, bd = 1e9; for (let d = 0; d <= L.laneLen; d += .5) { const q = lanePt(L, d), v = Math.abs(q.x - 50); if (v < bd) { bd = v; best = d; } } return (L.laneMid = best); }
+function laneLen(L) { if (L.laneLen) return L.laneLen; let s = 0; L.laneCum = [0]; for (let i = 1; i < L.lane.length; i++) { s += Math.hypot(L.lane[i].x - L.lane[i - 1].x, L.lane[i].y - L.lane[i - 1].y); L.laneCum.push(s); } L.laneLen = s; return s; }
+function lanePt(L, d) {
+  const len = laneLen(L); d = clamp(d, 0, len);
+  for (let i = 1; i < L.lane.length; i++) if (L.laneCum[i] >= d) { const a = L.lane[i - 1], b = L.lane[i], f = (d - L.laneCum[i - 1]) / Math.max(.001, L.laneCum[i] - L.laneCum[i - 1]); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; }
+  return L.lane[L.lane.length - 1];
+}
+function hjkTick(sim, dt) {
+  const L = sim.L, len = laneLen(L);
+  if (sim.pause > 0) { sim.pause -= dt; return; }
+  const near = s => s.players.filter(p => p.alive && Math.hypot(p.x - sim.spike.x, p.y - sim.spike.y) <= 6);
+  const a = near(sim.sides[0]), b = near(sim.sides[1]);
+  let h = -1;
+  if (a.length && !b.length) h = 0; else if (b.length && !a.length) h = 1;
+  sim.contested = a.length > 0 && b.length > 0;
+  if (h >= 0 && h !== sim.holder) ev(sim, "obj", `${sim.sides[h].tag} prend le contrôle du Data Spike.`, { side: h });
+  if (h >= 0 || sim.contested) sim.holder = h;
+  if (h >= 0) {
+    const n = h ? b.length : a.length;
+    sim.pos += (h === 0 ? 1 : -1) * (1.8 + n * .5) * dt;
+    sim.spike = lanePt(L, sim.pos);
+    // Les points ne tombent que dans la moitié adverse : reprendre le Spike chez soi ne rapporte rien.
+    const deep = h === 0 ? sim.spike.x > 50 : sim.spike.x < 50;
+    if (deep) sim.acc[h] += dt * (1 + Math.abs(sim.spike.x - 50) / 50);
+    while (sim.acc[h] >= 1) { sim.acc[h] -= 1; sim.score[h]++; for (const p of (h ? b : a)) p.obj++; if (sim.score[h] >= sim.target) return finishMap(sim, h); }
+    if (sim.pos >= len - 2 || sim.pos <= 2) {
+      const w = h; sim.deliveries[w]++; sim.score[w] = Math.min(sim.target, sim.score[w] + 60);
+      const hero = (w ? b : a)[0];
+      ev(sim, "round", `${sim.sides[w].tag} livre le Data Spike${hero ? ` (${hero.name})` : ""} ! +60 points. ${sim.score[0]}-${sim.score[1]}.`, { side: w });
       if (sim.score[w] >= sim.target) return finishMap(sim, w);
-      sim.x = 50; sim.holder = -1; sim.carrier = null; sim.pause = 6;
-      for (const sd of sim.sides) for (const p of sd.players) p.alive = true;
+      sim.pos = laneMid(L); sim.spike = lanePt(L, sim.pos); sim.holder = -1; sim.pause = 4;
+      for (const s of sim.sides) s.players.forEach((p, k) => { p.alive = true; spawnAt(sim, p, k); });
+      return;
     }
   }
-  if (sim.t >= sim.limit && sim.score[0] !== sim.score[1]) finishMap(sim, sim.score[0] > sim.score[1] ? 0 : 1);
-  else if (sim.t >= sim.limit + 300) finishMap(sim, sim.x < 50 ? 1 : 0);
+  sim.x = clamp(sim.pos / len * 100, 0, 100);
+  if (sim.t >= sim.limit) {
+    if (sim.score[0] !== sim.score[1]) return finishMap(sim, sim.score[0] > sim.score[1] ? 0 : 1);
+    if (sim.t >= sim.limit + 120) finishMap(sim, sim.x > 50 ? 0 : 1);
+  }
 }
-function runMap(sim) { let g = 0; while (!sim.done && g++ < 8000) { aiAdjust(sim); stepMap(sim); } if (!sim.done) finishMap(sim, sim.score[0] >= sim.score[1] ? 0 : 1); return sim; }
+function runMap(sim) { let g = 0; while (!sim.done && g++ < 4000) { aiAdjust(sim); stepMap(sim, .5); } if (!sim.done) finishMap(sim, sim.score[0] >= sim.score[1] ? 0 : 1); return sim; }
 // L'IA change parfois de plan quand elle est menée, et prend son temps mort.
 function aiAdjust(sim, human) {
   for (const i of [0, 1]) {
@@ -941,7 +1228,7 @@ function aiAdjust(sim, human) {
     const behind = sim.score[1 - i] - sim.score[i];
     const big = sim.mode === "HP" ? behind > 40 : behind >= 2;
     if (!big) continue;
-    if (sim.sides[i].timeouts < 1 && R() < .004) timeout(sim, i);
+    if (sim.sides[i].timeouts < 1 && R() < .003) timeout(sim, i);
     if (R() < (sim.mode === "SND" ? .004 : .0015)) {
       const table = sim.mode === "SND" ? (sim.att === i ? PLANS.SND_ATT : PLANS.SND_DEF) : PLANS[sim.mode];
       const cur = curPlan(sim, i); const opts = Object.keys(table).filter(k => k !== cur);
@@ -979,7 +1266,7 @@ function recordMap(S, ser, sim) {
   for (const s of sim.sides) for (const p of s.players) {
     const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, dmg: 0, side: s.id });
     st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; st.dmg += p.dmg;
-    if (sim.mode === "HP") st.hp += p.obj; else st.obj += p.obj;
+    if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj;
   }
   // Analyse : on note le résultat de chaque plan de l'équipe du joueur, par carte.
   const ui = sim.sides.findIndex(s => s.id === S.userTeam);
@@ -1002,7 +1289,7 @@ function simSeries(S, a, b, firstTo, label) {
 }
 function matchRating(st) {
   const m = Math.max(1, st.maps);
-  return r1(clamp(6 + (st.k - st.d) / m * .35 + st.k / m * .06 + (st.hp || 0) / m * .003 + st.obj / m * .25 + st.fb * .15, 3, 10));
+  return r1(clamp(6.2 + clamp((st.k - st.d) / Math.max(1, st.k + st.d) * 6.5, -3, 3) + (st.hp || 0) / m * .006 + st.obj * .25 / m + st.fb * .12, 3, 10));
 }
 function applySeries(S, ser) {
   for (const [pid, st] of Object.entries(ser.stats)) {
@@ -1010,6 +1297,10 @@ function applySeries(S, ser) {
     st.rating = matchRating(st);
     p.ss.maps += st.maps; p.ss.k += st.k; p.ss.d += st.d; p.ss.obj += st.obj; p.ss.series++; p.ss.rating += st.rating;
     p.car.maps += st.maps; p.car.k += st.k; p.car.d += st.d;
+    // Historique des derniers matchs (courbe de forme de la fiche joueur).
+    p.hist = p.hist || [];
+    p.hist.push({ r: st.rating, k: st.k, d: st.d, opp: st.side === ser.a ? ser.b : ser.a, w: ser.winner === st.side, date: S.date });
+    if (p.hist.length > 10) p.hist.shift();
     p.form = clamp(r1(p.form * .6 + (st.rating - 6.3) * 1.2), -5, 5);
     p.m.conf = clamp(r1(p.m.conf + (st.rating - 6.3) * .25), 3, 20);
     // Maîtrise du mode : on progresse en jouant.
@@ -1269,7 +1560,7 @@ const API = {
   starters, teamNote, teamRating, roleNote, note, bestRole, fightRating, salaryAsk, marketValue, buyout, interest, makeOffer, release, releaseCost,
   search, swapRoster, setRole, setCaptain, setTactic, planFor, scoutReport, setFocus, autoFocus,
   answer, pending, needsAnswer, qualTable, pointsTable, payroll, staffPool, hireStaff, fireStaff, upgradeFacility, marketingCampaign, matchRating,
-  fmtMoney, flag, seasonDelta, aliveOf,
+  fmtMoney, flag, seasonDelta, aliveOf, layoutFor, WEAPONS,
   ROLES, ROLE_KEYS, ATTRS, MENTAL, MODES, MODE_SHORT, MAPS, PLANS, TRAIT, STAFF, FACILITY, CATS, SEASON_DATES,
 };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.ENGINE = API;

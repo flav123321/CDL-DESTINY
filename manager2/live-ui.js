@@ -9,7 +9,7 @@ function startLive() {
   const pm = S.pendingMatch; if (!pm) return;
   if (!ui.series) ui.series = { key: "", ser: E.newSeries(S, pm.a, pm.b, pm.firstTo, pm.label) };
   const ser = ui.series.ser;
-  ui.live = { ser, side: pm.a === S.userTeam ? 0 : 1, speed: 4, paused: false, sim: null, phase: "map", dots: null, shots: [], kfeed: [], feed: [], evIdx: 0, acc: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
+  ui.live = { ser, side: pm.a === S.userTeam ? 0 : 1, speed: 2, paused: false, sim: null, phase: "map", kfeed: [], feed: [], deaths: [], booms: [], evIdx: 0, acc: 0, steps: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
   nextMap();
   renderLive();
   requestAnimationFrame(loop);
@@ -18,13 +18,8 @@ function nextMap() {
   const L = ui.live;
   L.sim = E.mapSimFor(S, L.ser);
   if (L.nextPlan) { applyPlan(L.sim, L.side, L.nextPlan); L.nextPlan = null; }
-  L.sim.near = (kid, vs) => {
-    const k = L.dots && L.dots[kid]; if (!k) return vs[Math.floor(Math.random() * vs.length)];
-    const sc = vs.map(v => { const d = L.dots[v.id]; const dist = d ? Math.hypot(d.x - k.x, d.y - k.y) : 99; return { v, s: dist + (d && !los(L.layout, k, d) ? 18 : 0) + Math.random() * 6 }; });
-    sc.sort((a, b) => a.s - b.s); return sc[0].v;
-  };
-  L.layout = layoutFor(L.sim.map); L.slots = assignSlots(L.sim); L.dots = initDots(L);
-  L.shots = []; L.kfeed = []; L.bg = null; L.feed = []; L.evIdx = 0; L.phase = "map"; L.acc = 0; L.sbTab = "map";
+  L.layout = L.sim.L;
+  L.kfeed = []; L.deaths = []; L.booms = []; L.bg = null; L.feed = []; L.evIdx = 0; L.phase = "map"; L.acc = 0; L.steps = 0; L.sbTab = "map";
 }
 // Applique un plan choisi hors du direct : { att, def } en S&D, { main } sinon.
 function applyPlan(sim, i, pl) {
@@ -34,59 +29,91 @@ function applyPlan(sim, i, pl) {
   const tbl = sim.mode === "SND" ? (sim.att === i ? E.PLANS.SND_ATT : E.PLANS.SND_DEF) : E.PLANS[sim.mode];
   const k = E.curPlan(sim, i); s.tac = tbl[k] ? tbl[k].style : "equilibre";
 }
+// Un pas de simulation en direct (0,25 s de jeu). L'IA adverse réfléchit toutes les 0,5 s comme en simulation rapide.
+function liveStep(L) {
+  if (L.steps++ % 2 === 0) E.aiAdjust(L.sim, L.side);
+  E.stepMap(L.sim, STEP);
+}
 function loop(ts) {
   const L = ui.live; if (!L) return;
   const dt = L.last ? Math.min(.1, (ts - L.last) / 1000) : 0; L.last = ts;
-  if (L.phase === "map" && !L.paused) {
-    L.acc += dt * GS_PER_SEC * L.speed;
-    while (L.acc >= 1 && !L.sim.done) { E.aiAdjust(L.sim, L.side); E.stepMap(L.sim); L.acc -= 1; }
+  if (L.phase === "map") {
+    let gdt = 0;
+    if (!L.paused) {
+      gdt = dt * GS_PER_SEC * L.speed;
+      L.acc += gdt;
+      while (L.acc >= STEP && !L.sim.done) { liveStep(L); L.acc -= STEP; }
+    }
     pumpEvents();
-    moveDots(dt);
-    if (L.sim.done) endMap();
-    else updateLive();
-  } else if (L.phase === "map") moveDots(0);
-  if (L.phase === "map" && ts - L.sbT > 400) { L.sbT = ts; const sb = $("#sb"); if (sb) sb.innerHTML = scoreboard(); const fd = $("#feed"); if (fd) fd.innerHTML = feedHtml(); }
-  if (L.phase === "map") draw();
+    tickFx(dt, gdt);
+    if (L.sim.done) { endMap(); requestAnimationFrame(loop); return; }
+    updateLive();
+    if (ts - L.sbT > 400) { L.sbT = ts; const sb = $("#sb"); if (sb) sb.innerHTML = scoreboard(); const fd = $("#feed"); if (fd) fd.innerHTML = feedHtml(); }
+    draw();
+  }
   requestAnimationFrame(loop);
 }
 function endMap() {
   const L = ui.live;
   pumpEvents();
+  L.acc = 0;
   E.recordMap(S, L.ser, L.sim);
   L.phase = L.ser.done ? "end" : "between";
-  draw();
   renderLive();
+  draw();
 }
+const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function timeStr(sim) {
-  if (sim.mode === "HP") { const s = Math.max(0, sim.limit - sim.t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
-  if (sim.mode === "HJK") { const s = Math.max(0, sim.limit - sim.t); return sim.t > sim.limit ? "Prolongation" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
-  return `Round ${sim.round + 1} · ${sim.rt}s`;
+  if (sim.mode === "HP") return clock(sim.limit - sim.t);
+  if (sim.mode === "HJK") return sim.t > sim.limit ? "Prolongation" : clock(sim.limit - sim.t);
+  if (sim.planted) return `Round ${sim.round + 1} · bombe ${Math.ceil(Math.max(0, 45 - (sim.rt - sim.plantT)))}s`;
+  return `Round ${sim.round + 1} · ${clock(90 - sim.rt)}`;
 }
 function objText(sim) {
-  const tag = i => esc(sim.sides[i].tag);
-  if (sim.mode === "HP") return `Zone P${sim.hill + 1} · ${sim.holder >= 0 ? `tenue par ${tag(sim.holder)}` : "neutre"} · rotation dans ${60 - sim.hillT}s`;
-  if (sim.mode === "SND") return `${tag(sim.att)} attaque${sim.planted ? ` · bombe posée sur ${sim.site} (${Math.max(0, 45 - (sim.rt - sim.plantT))}s)` : ""} · ${E.aliveOf(sim.sides[0]).length} contre ${E.aliveOf(sim.sides[1]).length}`;
-  const c = sim.carrier && sim.holder >= 0 && sim.sides[sim.holder].players.find(p => p.id === sim.carrier);
-  return c ? `Spike porté par ${esc(c.name)} (${tag(sim.holder)}) · ${Math.round(sim.holder === 0 ? 100 - sim.x : sim.x)} % du chemin restant` : "Spike au sol";
+  const tag = i => `<b style="color:${ui.live.colors[i]}">${esc(sim.sides[i].tag)}</b>`;
+  if (sim.mode === "HP") {
+    const st = sim.contested ? '<span class="warn">contestée</span>' : sim.holder >= 0 ? `tenue par ${tag(sim.holder)}` : "libre";
+    return `Zone P${sim.hill + 1} · ${st} · rotation dans ${Math.ceil(60 - sim.hillT)}s`;
+  }
+  if (sim.mode === "SND") {
+    let st = "";
+    if (sim.planted) st = ` · bombe posée sur ${sim.site}${sim.defProg > 0 ? ` · <span class="warn">désamorçage ${Math.round(sim.defProg / 7.5 * 100)} %</span>` : ""}`;
+    else if (sim.planter && sim.plantProg > 0) st = ` · <span class="warn">pose en cours sur ${sim.site} (${Math.round(sim.plantProg / 5 * 100)} %)</span>`;
+    return `${tag(sim.att)} attaque${st}`;
+  }
+  if (sim.pause > 0) return "Data Spike replacé au centre";
+  const st = sim.contested ? '<span class="warn">contesté, il ne bouge plus</span>' : sim.holder >= 0 ? `poussé par ${tag(sim.holder)}` : "à l'arrêt";
+  const toward = sim.holder === 1 ? 100 - sim.x : sim.x;
+  return `Data Spike ${st}${sim.holder >= 0 && !sim.contested ? ` · ${Math.round(toward)} % du trajet` : ""} · livraisons ${sim.deliveries[0]}-${sim.deliveries[1]}`;
+}
+// État des 8 joueurs : barre de vie, ou temps avant réapparition.
+function teamStrip(sim, i) {
+  const L = ui.live;
+  return `<div class="tstrip" style="--c:${L.colors[i]}">${sim.sides[i].players.map(p => {
+    const hp = p.alive ? Math.max(0, p.hp) : 0;
+    const lab = p.alive ? "" : sim.mode === "SND" ? "✕" : `${Math.ceil(Math.max(0, p.rt))}s`;
+    return `<div class="tp${p.alive ? "" : " dead"}"><span>${esc(p.name)}</span><i><b style="width:${hp}%;background:${hp > 60 ? "var(--c)" : hp > 30 ? "#f2c14e" : "#ff7468"}"></b></i><em>${lab}</em></div>`;
+  }).join("")}</div>`;
 }
 function updateLive() {
   const L = ui.live, sim = L.sim;
   const sc = $("#msc"); if (sc) sc.innerHTML = `<span style="color:${L.colors[0]}">${sim.score[0]}</span><span class="dim">-</span><span style="color:${L.colors[1]}">${sim.score[1]}</span>`;
   const tm = $("#mtime"); if (tm) tm.textContent = timeStr(sim);
   const ob = $("#mobj"); if (ob) ob.innerHTML = objText(sim);
-  const pl = $("#mplan"); if (pl && sim.mode === "SND") { const role = sim.att === L.side ? "att" : "def"; if (pl.dataset.role !== role) pl.innerHTML = planPanel(); }
-  const rh = $("#rh"); if (rh && sim.rounds) rh.innerHTML = roundHist(sim);
+  const ts = $("#mteams"); if (ts) ts.innerHTML = teamStrip(sim, 0) + teamStrip(sim, 1);
+  const pl = $("#mplan"); if (pl && sim.mode === "SND") { const role = sim.att === L.side ? "att" : "def"; if (pl.dataset.role !== role) { pl.dataset.role = role; pl.innerHTML = planPanel(); } }
+  const rh = $("#rh"); if (rh && sim.rounds && rh.childElementCount !== sim.rounds.length) rh.innerHTML = roundHist(sim);
 }
 function roundHist(sim) {
   const L = ui.live;
   return sim.rounds.map((r, j) => `<i title="Round ${j + 1}" style="background:${L.colors[r.w]}">${j + 1}</i>`).join("");
 }
-const OBJ_LABEL = { HP: "Zone", SND: "Obj.", HJK: "Livr." };
+const OBJ_LABEL = { HP: "Zone", SND: "Plants", HJK: "Spike" };
 function scoreboard() {
   const L = ui.live, sim = L.sim, ser = L.ser;
   const rows = i => {
     const s = sim.sides[i];
-    if (L.sbTab === "map") return s.players.map(p => `<tr><td>${p.igl ? '<span class="tag igl">IGL</span> ' : ""}<b>${esc(p.name)}</b>${sim.mode === "HJK" && sim.carrier === p.id ? ' <span class="warn">◆</span>' : ""}${!p.alive ? ' <span class="dim">✕</span>' : ""}</td><td class="num">${p.k}</td><td class="num">${p.d}</td><td class="num ${p.k - p.d > 0 ? "win" : p.k - p.d < 0 ? "loss" : ""}">${p.k - p.d > 0 ? "+" : ""}${p.k - p.d}</td><td class="num">${sim.mode === "HP" ? `${Math.floor(p.obj / 60)}:${String(p.obj % 60).padStart(2, "0")}` : p.obj}</td></tr>`).join("");
+    if (L.sbTab === "map") return s.players.map(p => `<tr><td>${p.igl ? '<span class="tag igl">IGL</span> ' : ""}<b>${esc(p.name)}</b>${!p.alive ? ' <span class="dim">✕</span>' : ""}</td><td class="num">${p.k}</td><td class="num">${p.d}</td><td class="num ${p.k - p.d > 0 ? "win" : p.k - p.d < 0 ? "loss" : ""}">${p.k - p.d > 0 ? "+" : ""}${p.k - p.d}</td><td class="num">${sim.mode === "HP" ? clock(p.obj) : sim.mode === "HJK" ? p.obj + "s" : p.obj}</td></tr>`).join("");
     const ids = Object.keys(ser.stats).filter(pid => ser.stats[pid].side === s.id);
     return ids.map(pid => { const st = ser.stats[pid], cur = s.players.find(p => p.id === pid) || { k: 0, d: 0 }; const k = st.k + (L.phase === "map" ? cur.k : 0), d = st.d + (L.phase === "map" ? cur.d : 0); return `<tr><td><b>${esc(P(pid).name)}</b></td><td class="num">${k}</td><td class="num">${d}</td><td class="num">${kd(k, d)}</td><td class="num">${st.maps}</td></tr>`; }).join("") || `<tr><td colspan="5" class="dim">Première map en cours.</td></tr>`;
   };
@@ -118,7 +145,7 @@ function renderLive() {
         <div id="mplan" data-role="${sim.mode === "SND" ? (sim.att === me ? "att" : "def") : ""}">${planPanel()}</div>
         <div class="row wrap" style="margin-top:12px;gap:6px">
           <button class="btn sm" data-act="lvTimeout" ${sim.sides[me].timeouts >= 1 ? "disabled" : ""}>Temps mort (${1 - sim.sides[me].timeouts})</button>
-          ${[1, 4, 12].map(v => `<button class="chip" data-act="lvSpeed" data-v="${v}" aria-pressed="${L.speed === v && !L.paused}">x${v}</button>`).join("")}
+          ${[1, 2, 4, 10].map(v => `<button class="chip" data-act="lvSpeed" data-v="${v}" aria-pressed="${L.speed === v && !L.paused}">x${v}</button>`).join("")}
           <button class="chip" data-act="lvPause" aria-pressed="${L.paused}">Pause</button>
           <button class="btn sm" data-act="lvSkip">Finir la map</button>
         </div>
@@ -156,6 +183,7 @@ function renderLive() {
       <div>
         <div class="arena-w"><canvas id="arena" aria-label="Vue tactique de la carte"></canvas></div>
         <div class="hudbar"><span class="lab">Map ${Math.min(ser.maps.length + (L.phase === "map" ? 1 : 0), ser.plan.length)} · ${E.MODES[sim.mode]} · ${esc(sim.map)}</span><span class="msc" id="msc"></span><span class="mono dim" id="mtime"></span><span class="grow dim" id="mobj" style="font-size:13.5px"></span></div>
+        <div class="hudbar teams" id="mteams"></div>
         ${sim.mode === "SND" ? `<div class="hudbar"><span class="lab">Rounds</span><div class="rh" id="rh">${roundHist(sim)}</div></div>` : ""}
       </div>
       <div class="grid" style="gap:12px;align-content:start">${side}</div>
@@ -176,7 +204,7 @@ window.LIVE = {
   lvTimeout() { const L = ui.live; if (E.timeout(L.sim, L.side)) renderLive(); },
   lvSpeed(d) { const L = ui.live; L.speed = Number(d.v); L.paused = false; renderLive(); },
   lvPause() { const L = ui.live; L.paused = !L.paused; renderLive(); },
-  lvSkip() { const L = ui.live; while (!L.sim.done) { E.aiAdjust(L.sim, L.side); E.stepMap(L.sim); } pumpEvents(); endMap(); },
+  lvSkip() { const L = ui.live; let g = 0; while (!L.sim.done && g++ < 6000) { E.aiAdjust(L.sim, L.side); E.stepMap(L.sim, .5); } L.evIdx = Math.max(L.evIdx, L.sim.events.length - 12); endMap(); },
   lvSb(d) { ui.live.sbTab = d.v; const sb = $("#sb"); if (sb) sb.innerHTML = scoreboard(); renderLive(); },
   lvNext(d) { const L = ui.live; L.nextPlan = Object.assign({}, L.nextPlan || {}, { [d.g]: d.v }); renderLive(); },
   lvNextMap() { nextMap(); renderLive(); },
