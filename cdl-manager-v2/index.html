@@ -1788,6 +1788,11 @@ function layoutFor(map) {
     L.spawns = [[0, 1, 2, 3].map(k => snapP(4 + (k % 2) * 3, 22 + k * 5.5)), [0, 1, 2, 3].map(k => snapP(96 - (k % 2) * 3, 22 + k * 5.5))];
     L.center = snapP(50, 30);
     L.flankSpawns = [[snapP(16, 6), snapP(16, 54)], [snapP(84, 6), snapP(84, 54)]];
+    // Points de réapparition possibles partout sur la carte (Hardpoint, Hijack) : le jeu choisit le plus sûr.
+    const sp = [];
+    for (const x of [4, 12, 21, 79, 88, 96]) for (const y of [5, 17, 30, 43, 55]) { const q = snapP(x, y); if (!sp.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 5)) sp.push(q); }
+    for (const x of [34, 66]) for (const y of [5, 55]) sp.push(snapP(x, y));
+    L.spawnPts = sp;
     // Chemin principal (pour dessiner la route) : de station à station.
     L.lane = pathPoints(L, L.stations[0], L.stations[1]);
     lay = L;
@@ -1928,7 +1933,7 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
     return s;
   };
   const sim = { user: S.userTeam, mode, map: mapName, L, meta: (S.meta && S.meta.season === S.season && S.meta.w) || {}, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
-  if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, limit: 720, target: 250, acc: [0, 0], contested: false });
+  if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, limit: 1800, target: 250, acc: [0, 0], contested: false });
   if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, plantProg: 0, defProg: 0, site: "A", target: 6, planter: null, bomb: null, rounds: [], stackSite: "A", seenSite: null });
   if (mode === "HJK") { const mid = laneMid(L); Object.assign(sim, { pos: mid, spike: lanePt(L, mid), holder: -1, carrier: null, pause: 3, target: 200, limit: 600, x: 50, acc: [0, 0], deliveries: [0, 0], contested: false }); }
   for (const i of [0, 1]) syncStyle(sim, i);
@@ -1942,16 +1947,34 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
   return sim;
 }
 const E_MODES = { HP: "Hardpoint", SND: "Search & Destroy", HJK: "Hijack" };
-function spawnAt(sim, p, k) {
-  const L = sim.L, pts = sim.mode === "SND" ? L.spawns[p.side] : L.spawns[p.side].concat(L.flankSpawns[p.side]);
-  let sp = pts[k % 4];
-  if (sim.mode !== "SND") {
-    // On réapparaît sur le point de spawn le plus loin des ennemis.
-    const en = sim.sides[1 - p.side].players.filter(q => q.alive);
-    if (en.length) sp = pts.slice().sort((a, b) => Math.min(...en.map(e => Math.hypot(e.x - b.x, e.y - b.y))) - Math.min(...en.map(e => Math.hypot(e.x - a.x, e.y - a.y))))[0];
-  }
+function spawnAt(sim, p, k, base) {
+  const L = sim.L;
+  let sp = L.spawns[p.side][k % 4];
+  // Début de map et S&D : spawns fixes de chaque camp. Ensuite (Hardpoint, Hijack), spawns dynamiques façon CoD.
+  if (sim.mode !== "SND" && sim.t > 1 && !base) sp = pickSpawn(sim, p) || sp;
   p.x = p.px = sp.x + (R() - .5) * 1.5; p.y = p.py = sp.y + (R() - .5) * 1.5;
   p.hp = HPMAX; p.alive = true; p.tgt = null; p.ready = 0; p.face = p.side === 0 ? 0 : Math.PI;
+}
+// Spawn dynamique : loin des ennemis et hors de leur vue, plutôt près des coéquipiers, à distance raisonnable de
+// l'objectif. Quand l'adversaire pousse dans ta moitié, les spawns « flippent » de l'autre côté.
+function pickSpawn(sim, p) {
+  const L = sim.L, i = p.side, pts = L.spawnPts || L.spawns[i];
+  const en = sim.sides[1 - i].players.filter(q => q.alive), mates = sim.sides[i].players.filter(q => q.alive && q !== p);
+  const obj = sim.mode === "HP" ? L.hills[sim.hill] : sim.spike || L.center;
+  const own = i === 0 ? 0 : 100;
+  let best = null, bs = -1e9;
+  for (const c of pts) {
+    let dEn = 99;
+    for (const e of en) { const d = Math.hypot(e.x - c.x, e.y - c.y); if (d < dEn) dEn = d; }
+    if (dEn < 15) continue;                                   // trop près d'un ennemi
+    if (en.some(e => Math.hypot(e.x - c.x, e.y - c.y) < 30 && los(L, e, c))) continue; // vu dès l'apparition
+    const dObj = Math.hypot(obj.x - c.x, obj.y - c.y);
+    const dMate = mates.length ? Math.min(...mates.map(m => Math.hypot(m.x - c.x, m.y - c.y))) : 40;
+    const zone = Math.abs(c.x - own) < 30 ? 22 : Math.abs(c.x - own) < 70 ? 8 : 0; // ton côté d'abord ; l'autre côté si ça flip
+    let sc = Math.min(dEn, 45) * .6 + zone - dObj * .12 + (dMate < 18 ? 5 : 0) + R() * 10;
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  return best ? { x: best.x, y: best.y } : null;
 }
 function curPlan(sim, i) {
   const p = sim.sides[i].plan;
@@ -2528,7 +2551,7 @@ function hjkTick(sim, dt) {
       ev(sim, "round", `${sim.sides[w].tag} livre le Data Spike${hero ? ` (${hero.name})` : ""} ! +60 points. ${sim.score[0]}-${sim.score[1]}.`, { side: w });
       if (sim.score[w] >= sim.target) return finishMap(sim, w);
       sim.pos = laneMid(L); sim.spike = lanePt(L, sim.pos); sim.holder = -1; sim.pause = 4;
-      for (const s of sim.sides) s.players.forEach((p, k) => { p.alive = true; spawnAt(sim, p, k); });
+      for (const s of sim.sides) s.players.forEach((p, k) => { p.alive = true; spawnAt(sim, p, k, true); });
       return;
     }
   }
@@ -5338,8 +5361,11 @@ function ring(g, x, y, r, f, c) {
 /* ---------- Centre de match : écran, boucle, commandes ---------- */
 function sideColors(a, b) {
   let ca = T(a).color, cb = T(b).color;
-  const near = (x, y) => { const p = parseInt(x.slice(1), 16), q = parseInt(y.slice(1), 16); return Math.hypot(((p >> 16) & 255) - ((q >> 16) & 255), ((p >> 8) & 255) - ((q >> 8) & 255), (p & 255) - (q & 255)) < 120; };
-  if (near(ca, cb)) cb = lum(cb) > .5 ? "#3fa7ff" : "#e9eef0";
+  const rgb = x => { const n = parseInt(x.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hue = c => { const [r, g, b] = c.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+  // Deux couleurs trop proches (même teinte, comme deux verts ou deux rouges) : la deuxième équipe passe en bleu ou en blanc.
+  const near = (x, y) => { const p = rgb(x), q = rgb(y), hp = hue(p), hq = hue(q); const dh = hp < 0 || hq < 0 ? 999 : Math.min(Math.abs(hp - hq), 360 - Math.abs(hp - hq)); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 120 || dh < 40; };
+  if (near(ca, cb)) cb = near(ca, "#3fa7ff") ? "#e9eef0" : "#3fa7ff";
   return [ca, cb];
 }
 function startLive() {
@@ -5406,7 +5432,7 @@ function endMap() {
 }
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function timeStr(sim) {
-  if (sim.mode === "HP") return clock(sim.limit - sim.t);
+  if (sim.mode === "HP") return clock(sim.t);
   if (sim.mode === "HJK") return sim.t > sim.limit ? "Prolongation" : clock(sim.limit - sim.t);
   if (sim.planted) return `Round ${sim.round + 1} · bombe ${Math.ceil(Math.max(0, 45 - (sim.rt - sim.plantT)))}s`;
   return `Round ${sim.round + 1} · ${clock(90 - sim.rt)}`;

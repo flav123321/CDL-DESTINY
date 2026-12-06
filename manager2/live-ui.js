@@ -1,8 +1,11 @@
 /* ---------- Centre de match : écran, boucle, commandes ---------- */
 function sideColors(a, b) {
   let ca = T(a).color, cb = T(b).color;
-  const near = (x, y) => { const p = parseInt(x.slice(1), 16), q = parseInt(y.slice(1), 16); return Math.hypot(((p >> 16) & 255) - ((q >> 16) & 255), ((p >> 8) & 255) - ((q >> 8) & 255), (p & 255) - (q & 255)) < 120; };
-  if (near(ca, cb)) cb = lum(cb) > .5 ? "#3fa7ff" : "#e9eef0";
+  const rgb = x => { const n = parseInt(x.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hue = c => { const [r, g, b] = c.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return -1; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+  // Deux couleurs trop proches (même teinte, comme deux verts ou deux rouges) : la deuxième équipe passe en bleu ou en blanc.
+  const near = (x, y) => { const p = rgb(x), q = rgb(y), hp = hue(p), hq = hue(q); const dh = hp < 0 || hq < 0 ? 999 : Math.min(Math.abs(hp - hq), 360 - Math.abs(hp - hq)); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 120 || dh < 40; };
+  if (near(ca, cb)) cb = near(ca, "#3fa7ff") ? "#e9eef0" : "#3fa7ff";
   return [ca, cb];
 }
 function startLive() {
@@ -69,7 +72,7 @@ function endMap() {
 }
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function timeStr(sim) {
-  if (sim.mode === "HP") return clock(sim.limit - sim.t);
+  if (sim.mode === "HP") return clock(sim.t);
   if (sim.mode === "HJK") return sim.t > sim.limit ? "Prolongation" : clock(sim.limit - sim.t);
   if (sim.planted) return `Round ${sim.round + 1} · bombe ${Math.ceil(Math.max(0, 45 - (sim.rt - sim.plantT)))}s`;
   return `Round ${sim.round + 1} · ${clock(90 - sim.rt)}`;
