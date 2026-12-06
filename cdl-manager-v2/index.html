@@ -629,6 +629,31 @@ tr.dimrow td{opacity:.72}
 .chres>span:nth-child(4){justify-content:flex-end}
 .chres small{grid-column:2/-1;font-size:12px}
 .page-h .crest.lg{width:40px;height:44px}
+/* ---------- Programme et scrims ---------- */
+.go-fast{display:grid;place-items:center;width:46px;background:#111;color:#fff;font:800 italic 24px/1 var(--display);border-left:1px solid #222}
+.go-fast:hover{background:var(--team);color:var(--team-ink)}
+.dagenda{grid-column:span 12;order:0}
+.agenda{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px}
+@media (max-width:1000px){.agenda{grid-template-columns:1fr}}
+.ag-today{display:grid;gap:8px;align-content:start}
+.ag-it{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel2);font-size:14px}
+.ag-it i,.ag-day::before{display:grid;place-items:center;width:24px;height:24px;flex:none;font:800 italic 14px/1 var(--display);font-style:italic;background:var(--panel3)}
+.ag-it span{flex:1}
+.ag-scrim i{background:var(--team);color:var(--team-ink)}
+.ag-match i{background:var(--hot,#ffd23f);color:#000}
+.ag-week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.ag-day{display:grid;gap:2px;padding:8px;background:var(--panel2);font-size:12.5px;border-top:3px solid var(--panel3);min-width:0}
+.ag-day::before{display:none}
+.ag-day b{font:800 italic 15px/1 var(--display)}
+.ag-day small{color:var(--dim)}
+.ag-day span{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.ag-day.ag-scrim{border-top-color:var(--team)} .ag-day.ag-scrim span{color:var(--fg)}
+.ag-day.ag-match{border-top-color:#ffd23f;background:rgba(255,210,63,.08)} .ag-day.ag-match span{color:#ffd23f;font-weight:700}
+@media (max-width:700px){.ag-week{grid-template-columns:repeat(4,1fr)}}
+.scrim{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}
+.scrim:hover{background:rgba(255,255,255,.03)}
+.scrim small{display:block;color:var(--dim);font-size:12.5px}
+@media (min-width:1600px){.dagenda{order:0}}
 </style>
 
 <div id="app"></div>
@@ -1086,7 +1111,7 @@ function buildSeason(S) {
   S.calendar = cal; S.cIdx = 0;
   S.points = {}; for (const id of S.order) S.points[id] = 0;
   S.majorResults = [];
-  for (const p of Object.values(S.players)) { p.ss = newStats(); p.n0 = roleNote(p); }
+  for (const p of Object.values(S.players)) { p.ss = newStats(); p.n0 = roleNote(p); p.scrim = null; }
   S.analysis = S.analysis || {};
 }
 function eventName(S, e) {
@@ -1283,9 +1308,9 @@ function pairingsFor(S, e) {
   if (!S.bracket || S.bracket.stage !== e.stage) return [];
   return S.bracket.rounds[e.stage];
 }
-function continueGame(S, userSeries) {
-  // Joue le jour courant si besoin, puis avance jusqu'au prochain arrêt.
-  const log = [];
+function continueGame(S, userSeries, opts) {
+  // Joue le jour courant si besoin, puis avance d'un jour (oneDay) ou jusqu'au prochain arrêt.
+  const log = [], oneDay = opts && opts.oneDay;
   ensureAll(S);
   for (let guard = 0; guard < 400; guard++) {
     if (S.phase !== "season") return { stop: true, why: "offseason", log };
@@ -1301,6 +1326,9 @@ function continueGame(S, userSeries) {
     }
     nextDay(S);
     if (S.inbox.some(m => m.seq > seq0 && !m.quiet)) return { stop: true, why: "message", log };
+    if (oneDay) return { stop: true, why: "day", log };
+    // En avance rapide, on s'arrête aussi le jour d'un match.
+    if (userMatchToday(S)) { const um = userMatchToday(S); S.pendingMatch = { a: um.a, b: um.b, firstTo: um.firstTo, label: um.label }; return { stop: true, why: "match", log }; }
   }
   return { stop: true, why: "guard", log };
 }
@@ -1308,10 +1336,16 @@ function nextDay(S) {
   S.date = addDays(S.date, 1);
   const wd = dow(S.date);
   const ut = S.teams[S.userTeam];
+  S.today = { date: S.date, items: [] };
   // Récupération quotidienne
   for (const id of S.order) for (const pid of S.teams[id].roster) { const p = S.players[pid]; p.fatigue = clamp(p.fatigue - (id === S.userTeam ? 3.2 + S.facility * .6 : 3.5), 0, 100); }
   // Entraînement du lundi au jeudi
-  if (wd >= 1 && wd <= 4) trainDay(S);
+  const ev = nextEvent(S), matchDay = ev && ev.date === S.date;
+  if (wd >= 1 && wd <= 4) { trainDay(S); S.today.items.push({ k: "train", text: "Entraînement : chaque joueur suit son programme." }); }
+  else if (!matchDay) S.today.items.push({ k: "rest", text: wd === 0 ? "Repos, les joueurs récupèrent." : "Pas d'entraînement : récupération." });
+  // Scrims organisés par le staff le mardi et le jeudi (sauf les jours de match ou de LAN).
+  if ((wd === 2 || wd === 4) && S.phase === "season" && !matchDay && starters(S, S.userTeam).length >= 4) scrimDay(S);
+  if (matchDay) S.today.items.push({ k: "match", text: `${eventName(S, ev)} aujourd'hui.` });
   // Le lundi : salaires et marchandising
   if (wd === 1) {
     const pr = payroll(S);
@@ -1372,6 +1406,58 @@ function autoFocus(p) {
   return ATTR_KEYS.slice().sort((x, y) => (w[y] * (20 - p.a[y])) - (w[x] * (20 - p.a[x]))).slice(0, 3);
 }
 function setFocus(S, pid, keys) { const p = S.players[pid]; if (!p) return; p.focus = keys.filter(k => ATTR_KEYS.includes(k)).slice(0, 3); }
+
+/* ---------- Scrims (organisés par le staff, entièrement simulés) ---------- */
+// Infos récoltées : ce qu'on a vu de l'adversaire en scrim, et ce qu'il a vu de nous.
+function intelOf(S, tid) { const x = (S.intel || {})[tid]; return x && daysBetween(x.date, S.date) <= 45 ? x : null; }
+function scrimOpponent(S) {
+  const ne = nextEvent(S), avoid = new Set([S.userTeam]);
+  // On évite de scrimer l'adversaire du prochain match officiel.
+  if (ne && ne.pairs) for (const pr of ne.pairs) if (pr.includes(S.userTeam)) pr.forEach(x => avoid.add(x));
+  const cdl = S.order.filter(id => !avoid.has(id) && starters(S, id).length >= 4);
+  const ch = chalTeams(S).filter(id => !avoid.has(id));
+  return (R() < .72 && cdl.length) ? pick(cdl) : (ch.length ? pick(ch) : pick(cdl));
+}
+function scrimDay(S) {
+  const opp = scrimOpponent(S); if (!opp) return;
+  const ser = { a: S.userTeam, b: opp, maps: [], wins: [0, 0], stats: {}, plan: shuffle(["HP", "SND", "HJK"]).map(m => ({ mode: m, map: pick(MAPS[m]) })) };
+  for (const m of ser.plan) {
+    const sim = createMapSim(S, m.mode, m.map, [ser.a, ser.b], [plansFor(S, ser.a, m.mode, m.map), plansFor(S, ser.b, m.mode, m.map)], 0);
+    sim.scrim = true;
+    runMap(sim);
+    ser.maps.push({ mode: sim.mode, map: sim.map, score: sim.score.slice(), winner: sim.winner });
+    ser.wins[sim.winner]++;
+    for (const sd of sim.sides) for (const p of sd.players) {
+      const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, side: sd.id });
+      st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj;
+    }
+    // Tester ses tactiques : le rodage et la maîtrise du mode montent.
+    const ut = S.teams[S.userTeam]; ut.fam[m.mode] = clamp((ut.fam[m.mode] || .8) + .035, .35, 1);
+    for (const p of starters(S, S.userTeam)) { p.mast[m.mode] = clamp(p.mast[m.mode] + .3, 30, 95); p.fatigue = clamp(p.fatigue + 1, 0, 100); }
+  }
+  for (const [pid, st] of Object.entries(ser.stats)) {
+    st.rating = matchRating(st);
+    const p = S.players[pid]; if (!p) continue;
+    const sc = p.scrim || (p.scrim = { n: 0, maps: 0, k: 0, d: 0, rating: 0 });
+    sc.n++; sc.maps += st.maps; sc.k += st.k; sc.d += st.d; sc.rating += st.rating;
+    p.form = clamp(p.form + (st.rating - 6.3) * .06, -3, 3);
+  }
+  // Ce qu'on apprend de lui… et ce qu'il apprend de nous.
+  const ot = S.teams[opp]; ensureTactics(S, ot);
+  S.intel = S.intel || {}; S.intel[opp] = { date: S.date, set: JSON.parse(JSON.stringify(ot.set)) };
+  S.seenBy = S.seenBy || {}; S.seenBy[opp] = { date: S.date, set: JSON.parse(JSON.stringify(S.teams[S.userTeam].set)) };
+  const rec = { date: S.date, opp, maps: ser.maps, wins: ser.wins, stats: ser.stats, oppSet: S.intel[opp].set };
+  S.scrims = S.scrims || []; S.scrims.unshift(rec); if (S.scrims.length > 30) S.scrims.length = 30;
+  S.today.items.push({ k: "scrim", text: `Scrim contre ${ot.name} : ${ser.wins[0]}-${ser.wins[1]} (${ser.maps.map(m => `${MODE_SHORT[m.mode]} ${m.score.join("-")}`).join(", ")}).`, scrim: 0 });
+}
+// Une équipe IA qui nous a scrimés récemment adapte un peu ses réglages contre les nôtres.
+function aiCounterIntel(S, tid, mode, set) {
+  const sb = (S.seenBy || {})[tid];
+  if (!sb || daysBetween(sb.date, S.date) > 30 || !sb.set[mode]) return set;
+  const cs = counterSet(mode, sb.set[mode]).set, out = Object.assign({}, set);
+  for (const k of ["agr", "tempo", "util", "spread"]) if (R() < .5) out[k] = clamp(out[k] + Math.sign(cs[k] - out[k]), 0, 4);
+  return out;
+}
 
 /* ---------- Événements aléatoires ---------- */
 const EVENTS = [
@@ -1757,7 +1843,7 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
     const s = {
       id: tid, tag: S.teams[tid].tag, exec, timeouts: 0, mom: 0, tilt: 0, day,
       plan: plans[i], tac: "equilibre",
-      set: Object.assign(defaultSet(mode), (S.teams[tid].set && S.teams[tid].set[mode]) || {}),
+      set: (() => { const st = Object.assign(defaultSet(mode), (S.teams[tid].set && S.teams[tid].set[mode]) || {}); return tid !== S.userTeam && ids.includes(S.userTeam) ? aiCounterIntel(S, tid, mode, st) : st; })(),
       fam: (S.teams[tid].fam && S.teams[tid].fam[mode]) || .8,
       players: ps.map((p, k) => {
         const ins = (S.teams[tid].instr && S.teams[tid].instr[p.id]) || {};
@@ -2531,7 +2617,10 @@ function scoutReport(S, tid) {
 }
 // Réglages adverses vus par l'analyste : exacts s'il est bon, approximatifs sinon. Sans analyste : rien.
 function scoutSet(S, tid) {
-  const q = staffQ(S, "analyst"); if (!q) return null;
+  const q = staffQ(S, "analyst"), it = intelOf(S, tid);
+  // Un scrim récent donne les vrais réglages, même sans analyste.
+  if (it) { const out = JSON.parse(JSON.stringify(it.set)); out.exact = true; out.fromScrim = it.date; return out; }
+  if (!q) return null;
   const t = S.teams[tid]; ensureTactics(S, t);
   const noise = q >= 15 ? 0 : q >= 11 ? .5 : 1;
   const out = {};
@@ -2800,7 +2889,7 @@ const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
   setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
-  emergencyPick, emergencySign,
+  emergencyPick, emergencySign, intelOf,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
   setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, userAcademies, acOfPlayer, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,
   newSeries, mapSimFor, recordMap, createMapSim, stepMap, runMap, aiAdjust, setPlan, curPlan, timeout, simSeries, applySeries,
@@ -2914,7 +3003,7 @@ function vHelp() {
   const row = (k, t) => `<div class="krow"><span>${k.split("+").map(x => `<kbd>${x}</kbd>`).join(" + ")}</span><span>${t}</span></div>`;
   return `<div class="overlay center" data-act="closeHelp" data-self="1"><div class="modal" role="dialog" aria-label="Raccourcis clavier">
     <div class="ph"><h3>Raccourcis clavier</h3><button class="close right" data-act="closeHelp" aria-label="Fermer">×</button></div>
-    <div class="kcols"><div><h4>Partout</h4>${row("Espace", "Continuer")}${row("Échap", "Fermer la fiche ou ce panneau")}${row("?", "Afficher cette aide")}
+    <div class="kcols"><div><h4>Partout</h4>${row("Espace", "Jour suivant")}${row("Entrée", "Jusqu'au prochain match")}${row("Échap", "Fermer la fiche ou ce panneau")}${row("?", "Afficher cette aide")}
       <h4>Menus</h4>${Object.entries(KEYS_NAV).map(([k, v]) => row(k.toUpperCase(), (NAV.find(x => x[0] === v) || [, v])[1])).join("")}</div>
       <div><h4>Fiche joueur</h4>${row("←", "Joueur précédent")}${row("→", "Joueur suivant")}
       <h4>Match en direct</h4>${row("Espace", "Pause ou reprise")}${row("1", "Vitesse x1")}${row("2", "Vitesse x2")}${row("3", "Vitesse x4")}${row("4", "Vitesse x10")}${row("T", "Temps mort")}
@@ -2972,7 +3061,8 @@ function onKey(e) {
     ui.offer = null; ui.sheet.id = list[(i + (k === "ArrowRight" ? 1 : list.length - 1)) % list.length]; renderOverlay(); return;
   }
   if (ui.sheet || ui.help) return;
-  if (k === " " || k === "Enter") { if (tag === "button" && k === "Enter") return; e.preventDefault(); const g = $(".top .go"); if (g && !g.disabled) g.click(); return; }
+  if (k === " ") { e.preventDefault(); const g = $(".top .go"); if (g && !g.disabled) g.click(); return; }
+  if (k === "Enter") { if (tag === "button") return; e.preventDefault(); const g = $(".top .go-fast") || $(".top .go"); if (g) g.click(); return; }
   const v = KEYS_NAV[k.toLowerCase()];
   if (v) { nav(v); }
 }
@@ -3240,7 +3330,8 @@ function vStart() {
 function goLabel() {
   if (S.phase === "offseason") return ["Saison suivante", ""];
   if (S.pendingMatch) return ["Jour de match", "match"];
-  return ["Continuer", ""];
+  if (E.userMatchToday(S)) return ["Jour de match", "match"];
+  return ["Jour suivant", ""];
 }
 function vShell(body) {
   const t = ut(); const need = E.pending(S).length; const unread = S.inbox.filter(m => !m.read).length;
@@ -3258,7 +3349,8 @@ function vShell(body) {
       <div class="when" title="${esc(sub)}"><b class="dl">${esc(E.fmtDate(S.date, true))}</b><b class="ds">${esc(E.fmtDate(S.date))}</b><span>${esc(sub)}</span></div>
       <span class="cash ${S.money < 0 ? "neg" : ""}" title="Trésorerie">${M(S.money)}</span>
       <button class="kbd-help" data-act="openHelp" title="Raccourcis clavier (?)">?</button>
-      <button class="go ${gc}" data-act="go">${gl}${need ? `<span class="n">${need}</span>` : ""}</button>
+      ${S.phase === "season" && !S.pendingMatch ? `<button class="go-fast" data-act="goFast" title="Jusqu'au prochain match (touche Entrée)" aria-label="Jusqu'au prochain match">»</button>` : ""}
+      <button class="go ${gc}" data-act="go" title="Avancer d'un jour (Espace)">${gl}${need ? `<span class="n">${need}</span>` : ""}</button>
     </header>
     <main class="main" id="main">${body}</main>
     <nav class="bnav">${bn.map(([v, l, ic]) => `<button data-act="nav" data-v="${v}" aria-current="${v === "more" ? inMore : cur(v)}">${I[ic]}<span>${l}</span>${v === "inbox" && unread ? `<span class="badge">${unread}</span>` : ""}</button>`).join("")}</nav>
@@ -3289,6 +3381,7 @@ function vHome() {
         </div></div>
     </section>
     <div class="dash">
+      <div class="dagenda">${vAgenda()}</div>
       <div class="dnext">${vNextMatch()}</div>
       <div class="dobj">${vObjective()}</div>
       <div class="panel dmsg"><div class="ph"><h3>Messages</h3>${unread ? `<span class="tag good">${unread} non lu${unread > 1 ? "s" : ""}</span>` : ""}<button class="btn sm right" data-act="nav" data-v="inbox">Tout voir</button></div>
@@ -3311,6 +3404,26 @@ function vHome() {
       <div class="panel dnews"><div class="ph"><h3>Actualités de la ligue</h3></div>
         <div>${(S.news || []).slice(0, 6).map(n => `<div class="newsl"><span class="mono dim">${esc(E.fmtDate(n.date))}</span><span>${esc(n.text)}</span></div>`).join("") || '<div class="empty">Rien pour l\'instant.</div>'}</div></div>
     </div>`;
+}
+// Programme : ce qui s'est passé aujourd'hui et les 7 prochains jours (entraînement, scrims, matchs).
+function vAgenda() {
+  const today = S.today && S.today.date === S.date ? S.today.items : [];
+  const days = [];
+  for (let i = 1; i <= 7; i++) {
+    const d = E.addDays(S.date, i), wd = E.dow(d);
+    const ev = S.calendar.find(e => e.date === d);
+    const mine = ev && (ev.type !== "qual" || (ev.pairs || []).some(pr => pr.includes(S.userTeam)));
+    let k = "rest", t = "Repos";
+    if (ev) { k = mine ? "match" : "event"; t = mine ? E.eventName(S, ev) : `${E.eventName(S, ev)} (sans toi)`; }
+    else if (wd === 2 || wd === 4) { k = "scrim"; t = "Entraînement + scrim"; }
+    else if (wd >= 1 && wd <= 4) { k = "train"; t = "Entraînement"; }
+    days.push({ d, k, t });
+  }
+  const ic = { train: "E", scrim: "S", match: "M", rest: "R", event: "C" };
+  return `<div class="panel"><div class="ph"><h3>Programme</h3><button class="btn sm right" data-act="goFast">Jusqu'au prochain match</button></div><div class="pb agenda">
+    <div class="ag-today"><div class="lab">Aujourd'hui, ${esc(E.fmtDate(S.date, true))}</div>${today.length ? today.map(x => `<div class="ag-it ag-${x.k}"><i>${ic[x.k] || "•"}</i><span>${esc(x.text)}</span>${x.k === "scrim" ? `<button class="btn sm" data-act="openScrim" data-i="0">Voir</button>` : ""}</div>`).join("") : '<div class="dim">Rien de prévu pour l\'instant.</div>'}</div>
+    <div class="ag-week">${days.map(x => `<div class="ag-day ag-${x.k}"><b>${esc(E.fmtDate(x.d).replace(/\.$/, ""))}</b><small>${["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."][E.dow(x.d)]}</small><span>${esc(x.t)}</span></div>`).join("")}</div>
+  </div></div>`;
 }
 function vInbox() {
   const list = S.inbox;
@@ -3401,9 +3514,9 @@ function squadTable(ids, opts) {
 }
 function vSquad() {
   const t = ut(), tab = ui.tab.squad || "eff";
-  const tabs = [["eff", "Effectif"], ["cards", "Cartes"], ["stats", "Statistiques"], ["train", "Entraînement"]];
+  const tabs = [["eff", "Effectif"], ["cards", "Cartes"], ["stats", "Statistiques"], ["train", "Entraînement"], ["scrims", "Scrims"]];
   let body = "";
-  if (tab === "cards") {
+  if (tab === "scrims") { body = vScrims(); } else if (tab === "cards") {
     body = `<div class="cards">${t.roster.map((id, i) => pcard(P(id), i < 4)).join("")}</div>
       <p class="dim" style="margin-top:10px;font-size:13px">Les 4 premiers sont titulaires. Touche une carte pour ouvrir la fiche du joueur. La courbe montre les notes des derniers matchs.</p>`;
   } else if (tab === "eff") {
@@ -3426,6 +3539,41 @@ function vSquad() {
   return `<div class="page-h"><h1>Équipe</h1><span class="dim">${t.roster.length}/6 joueurs</span></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="squad" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
 }
+/* ---------- Scrims ---------- */
+function scrimCard(sc, i) {
+  const ot = T(sc.opp), w = sc.wins[0] > sc.wins[1];
+  return `<button class="scrim" data-act="openScrim" data-i="${i}"><span class="mono dim">${esc(E.fmtDate(sc.date))}</span>${crest(sc.opp, "sm")}<span class="grow"><b>${esc(ot.name)}</b><small>${sc.maps.map(m => `${E.MODE_SHORT[m.mode]} ${esc(m.map)} <span class="${m.winner === 0 ? "win" : "loss"}">${m.score.join("-")}</span>`).join(" · ")}</small></span><b class="mono ${w ? "win" : "loss"}">${sc.wins.join("-")}</b></button>`;
+}
+function vScrims() {
+  const list = S.scrims || [];
+  const ps = E.starters(S, S.userTeam).concat(ut().roster.slice(4).map(P)).filter(Boolean);
+  const won = list.filter(x => x.wins[0] > x.wins[1]).length;
+  return `<div class="grid g2" style="align-items:start">
+    <div class="panel"><div class="ph"><h3>Derniers scrims</h3><span class="right tag">${won}-${list.length - won} sur ${list.length}</span></div><div>
+      ${list.length ? list.slice(0, 16).map(scrimCard).join("") : '<div class="empty">Le staff organise des scrims le mardi et le jeudi. Avance jour par jour pour les voir arriver.</div>'}
+    </div></div>
+    <div class="grid" style="gap:14px">
+      <div class="panel"><div class="ph"><h3>Mes joueurs en scrim</h3></div><div class="tw" style="border:0"><table><thead><tr><th>Joueur</th><th class="num">Maps</th><th class="num">K/D</th><th class="num">Note moy.</th><th>Forme</th></tr></thead><tbody>
+        ${ps.map(p => { const sc = p.scrim; return `<tr class="click" data-act="openPlayer" data-id="${p.id}"><td><span class="row" style="gap:6px">${face(p, "xs")}<b>${esc(p.name)}</b></span></td><td class="num">${sc ? sc.maps : 0}</td><td class="num">${sc ? kd(sc.k, sc.d) : "-"}</td><td class="num">${sc && sc.n ? rateB(sc.rating / sc.n) : "-"}</td><td>${lvl(formTxt(p.form))}</td></tr>`; }).join("")}
+      </tbody></table></div></div>
+      <div class="panel"><div class="ph"><h3>À quoi servent les scrims</h3></div><div class="pb"><ul class="rules"><li>Ils font monter le <b>rodage</b> de tes tactiques et la <b>maîtrise</b> des modes joués.</li><li>Tu vois les <b>vrais réglages</b> de l'équipe d'en face pendant 45 jours (Tactiques, Rapport adverse).</li><li>Mais elle a vu les tiens : si tu la rencontres dans le mois, elle s'adaptera un peu à ta tactique.</li><li>Les performances en scrim font bouger un peu la <b>forme</b> des joueurs.</li></ul></div></div>
+    </div></div>`;
+}
+function vScrimSheet(i) {
+  const sc = (S.scrims || [])[i]; if (!sc) return "";
+  const ot = T(sc.opp);
+  const rows = side => Object.entries(sc.stats).filter(([, st]) => st.side === side).map(([pid, st]) => [P(pid), st]).filter(x => x[0]).sort((a, b) => b[1].rating - a[1].rating);
+  const tbl = (side, name) => `<div class="tw"><table><thead><tr><th>${esc(name)}</th><th class="num">K</th><th class="num">M</th><th class="num">K/D</th><th class="num">Note</th></tr></thead><tbody>${rows(side).map(([p, st]) => `<tr class="click" data-act="openPlayer" data-id="${p.id}"><td><span class="row" style="gap:6px">${face(p, "xs")}<b>${esc(p.name)}</b></span></td><td class="num">${st.k}</td><td class="num">${st.d}</td><td class="num">${kd(st.k, st.d)}</td><td class="num">${rateB(st.rating)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet" role="dialog" aria-label="Scrim">
+    <div class="sh"><button class="close" data-act="closeSheet" aria-label="Fermer">×</button><b>Scrim du ${esc(E.fmtDate(sc.date, true))}</b></div>
+    <div class="sb grid" style="gap:14px">
+      <div class="mcard"><div class="t">${crest(S.userTeam, "lg")}<b>${esc(ut().tag)}</b></div><div class="big-score ${sc.wins[0] > sc.wins[1] ? "win" : "loss"}">${sc.wins.join(" - ")}</div><div class="t r"><b>${esc(ot.tag)}</b>${crest(sc.opp, "lg")}</div></div>
+      <div class="grid" style="gap:6px">${sc.maps.map(m => `<div class="mapl"><span class="tag">${E.MODE_SHORT[m.mode]}</span><b>${esc(m.map)}</b><b class="mono ${m.winner === 0 ? "win" : "loss"}">${m.score.join(" - ")}</b><span>${m.winner === 0 ? "Gagnée" : "Perdue"}</span></div>`).join("")}</div>
+      ${tbl(S.userTeam, ut().name)}${tbl(sc.opp, ot.name)}
+      <div class="panel"><div class="ph"><h3>Réglages vus chez ${esc(ot.tag)}</h3></div><div class="pb grid g3">${["HP", "SND", "HJK"].map(m => `<div><b>${MODE_LAB[m]}</b><div class="kv2" style="margin-top:6px">${["agr", "tempo", "util", "spread"].map(k => `<span>${E.SETTINGS[k].label}</span><b>${esc(E.SETTINGS[k].levels[sc.oppSet[m][k]])}</b>`).join("")}</div></div>`).join("")}</div></div>
+    </div></div></div>`;
+}
+
 /* ---------- Entraînement : programme individuel ---------- */
 function vTraining(ps, academy) {
   const sp = E.trainSpeed(S, academy), coach = S.staff.coach;
@@ -3660,7 +3808,7 @@ function oppMini(mode) {
     <div class="row"><span class="dim">Tes réglages actuels contre lui</span><b class="right ${mine > .3 ? "win" : mine < -.3 ? "loss" : ""}">${mine > .3 ? "Avantage" : mine < -.3 ? "Désavantage" : "Neutre"}</b></div>
     <div class="mini-note">Contre suggéré : ${["agr", "tempo", "util", "spread"].map(k => `${E.SETTINGS[k].label.toLowerCase()} <b>${esc(E.SETTINGS[k].levels[cs.set[k]].toLowerCase())}</b>`).join(", ")}.</div>
     <button class="btn pri" data-act="applyCounter" data-mode="${mode}" data-opp="${opp}">Appliquer ce contre</button>
-    <p class="dim" style="font-size:12.5px">${rep.exact ? "Ton analyste est sûr de lui." : "Ton analyste n'est pas sûr à 100 % : une ou deux lignes peuvent être fausses."}</p>
+    <p class="dim" style="font-size:12.5px">${rep.fromScrim ? `Vu en scrim le ${esc(E.fmtDate(rep.fromScrim))} : ce sont ses vrais réglages. Attention, il a vu les tiens.` : rep.exact ? "Ton analyste est sûr de lui." : "Ton analyste n'est pas sûr à 100 % : une ou deux lignes peuvent être fausses."}</p>
   </div></div>`;
 }
 function tableFor(key) { return key === "SND_ATT" ? E.PLANS.SND_ATT : key === "SND_DEF" ? E.PLANS.SND_DEF : E.PLANS[key]; }
@@ -3952,6 +4100,7 @@ function renderOverlay() {
   const ov = $("#ov");
   if (ui.sheet && ui.sheet.kind === "player") ov.innerHTML = vPlayer(ui.sheet.id);
   else if (ui.sheet && ui.sheet.kind === "series") ov.innerHTML = vSeriesSheet(ui.sheet.i);
+  else if (ui.sheet && ui.sheet.kind === "scrim") ov.innerHTML = vScrimSheet(ui.sheet.i);
   else ov.innerHTML = "";
   if (ui.help) ov.innerHTML += vHelp();
   hideTip();
@@ -3964,7 +4113,7 @@ function bindStart() {
 function nav(v) { ui.view = v; ui.sheet = null; ui.sel = null; ui.swap = false; render(); window.scrollTo({ top: 0 }); }
 
 /* ---------- Avancer ---------- */
-function go() {
+function go(fast) {
   if (S.phase === "offseason") {
     if (ui.view !== "offseason") { nav("offseason"); return; }
     E.nextSeason(S); save(); ui.msg = null; toast(`Saison ${S.season} lancée.`); nav("home"); return;
@@ -3972,7 +4121,7 @@ function go() {
   const need = E.pending(S);
   if (need.length) { ui.msg = need[0].id; need[0].read = true; nav("inbox"); toast("Réponds d'abord aux messages en attente."); return; }
   if (S.pendingMatch) { if (ui.view !== "matchday") nav("matchday"); else toast("Choisis : coacher en direct ou simuler."); return; }
-  const r = E.continueGame(S, null);
+  const r = E.continueGame(S, null, { oneDay: !fast });
   afterContinue(r);
 }
 function afterContinue(r) {
@@ -3980,6 +4129,7 @@ function afterContinue(r) {
   if (r.why === "match") { nav("matchday"); return; }
   if (r.why === "offseason") { nav("offseason"); return; }
   if (r.why === "result") { let i = S.results.length - 1; while (i > 0 && S.results[i].a !== S.userTeam && S.results[i].b !== S.userTeam) i--; ui.msg = null; nav("home"); openSheet({ kind: "series", i }); return; }
+  if (r.why === "day") { const it = (S.today && S.today.items) || []; const sc = it.find(x => x.k === "scrim"); toast(`${E.fmtDate(S.date, true)} : ${sc ? sc.text : (it[0] || {}).text || "journée calme."}`); render(); return; }
   if (r.why === "message") { const m = S.inbox.find(x => !x.quiet && !x.read) || S.inbox[0]; ui.msg = m ? m.id : null; if (m) m.read = true; nav("inbox"); return; }
   render();
 }
@@ -4000,7 +4150,8 @@ const ACT = {
     save(); ui.view = "home"; ui.msg = S.inbox[S.inbox.length - 1].id; S.inbox[S.inbox.length - 1].read = true; render();
   },
   nav(d) { nav(d.v); },
-  go() { go(); },
+  go() { go(false); },
+  goFast() { go(true); },
   openMsg(d) { const m = S.inbox.find(x => x.id === d.id); if (m) { m.read = true; ui.msg = m.id; save(); if (ui.view !== "inbox") nav("inbox"); else render(); } },
   scoutNext() { ui.tab.tac = "scout"; nav("tactics"); },
   closeMsg() { ui.msg = null; render(); },
@@ -4041,6 +4192,7 @@ const ACT = {
   applyCounter(d) { const sr = E.scoutSet(S, d.opp); if (!sr) return; const cs = E.counterSet(d.mode, sr[d.mode]).set; for (const k of ["agr", "tempo", "util", "spread"]) E.setSetting(S, d.mode, k, cs[k]); if (d.mode === "HP" && cs.setup != null) E.setSetting(S, "HP", "setup", cs.setup); save(); toast(`Contre appliqué en ${MODE_LAB[d.mode]}.`); render(); },
   allRes() { ui.allRes = !ui.allRes; render(); },
   openSeries(d) { openSheet({ kind: "series", i: Number(d.i) }); },
+  openScrim(d) { openSheet({ kind: "scrim", i: Number(d.i) }); },
   mk(d) { ui.mk[d.g] = d.v; render(); },
   campaign() { const g = E.marketingCampaign(S); save(); render(); toast(g ? `+${g.toLocaleString("fr-FR")} fans.` : "Pas assez d'argent."); },
   hire(d) { if (E.hireStaff(S, d.id)) { save(); render(); toast("Contrat signé."); } },

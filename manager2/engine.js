@@ -444,7 +444,7 @@ function buildSeason(S) {
   S.calendar = cal; S.cIdx = 0;
   S.points = {}; for (const id of S.order) S.points[id] = 0;
   S.majorResults = [];
-  for (const p of Object.values(S.players)) { p.ss = newStats(); p.n0 = roleNote(p); }
+  for (const p of Object.values(S.players)) { p.ss = newStats(); p.n0 = roleNote(p); p.scrim = null; }
   S.analysis = S.analysis || {};
 }
 function eventName(S, e) {
@@ -641,9 +641,9 @@ function pairingsFor(S, e) {
   if (!S.bracket || S.bracket.stage !== e.stage) return [];
   return S.bracket.rounds[e.stage];
 }
-function continueGame(S, userSeries) {
-  // Joue le jour courant si besoin, puis avance jusqu'au prochain arrêt.
-  const log = [];
+function continueGame(S, userSeries, opts) {
+  // Joue le jour courant si besoin, puis avance d'un jour (oneDay) ou jusqu'au prochain arrêt.
+  const log = [], oneDay = opts && opts.oneDay;
   ensureAll(S);
   for (let guard = 0; guard < 400; guard++) {
     if (S.phase !== "season") return { stop: true, why: "offseason", log };
@@ -659,6 +659,9 @@ function continueGame(S, userSeries) {
     }
     nextDay(S);
     if (S.inbox.some(m => m.seq > seq0 && !m.quiet)) return { stop: true, why: "message", log };
+    if (oneDay) return { stop: true, why: "day", log };
+    // En avance rapide, on s'arrête aussi le jour d'un match.
+    if (userMatchToday(S)) { const um = userMatchToday(S); S.pendingMatch = { a: um.a, b: um.b, firstTo: um.firstTo, label: um.label }; return { stop: true, why: "match", log }; }
   }
   return { stop: true, why: "guard", log };
 }
@@ -666,10 +669,16 @@ function nextDay(S) {
   S.date = addDays(S.date, 1);
   const wd = dow(S.date);
   const ut = S.teams[S.userTeam];
+  S.today = { date: S.date, items: [] };
   // Récupération quotidienne
   for (const id of S.order) for (const pid of S.teams[id].roster) { const p = S.players[pid]; p.fatigue = clamp(p.fatigue - (id === S.userTeam ? 3.2 + S.facility * .6 : 3.5), 0, 100); }
   // Entraînement du lundi au jeudi
-  if (wd >= 1 && wd <= 4) trainDay(S);
+  const ev = nextEvent(S), matchDay = ev && ev.date === S.date;
+  if (wd >= 1 && wd <= 4) { trainDay(S); S.today.items.push({ k: "train", text: "Entraînement : chaque joueur suit son programme." }); }
+  else if (!matchDay) S.today.items.push({ k: "rest", text: wd === 0 ? "Repos, les joueurs récupèrent." : "Pas d'entraînement : récupération." });
+  // Scrims organisés par le staff le mardi et le jeudi (sauf les jours de match ou de LAN).
+  if ((wd === 2 || wd === 4) && S.phase === "season" && !matchDay && starters(S, S.userTeam).length >= 4) scrimDay(S);
+  if (matchDay) S.today.items.push({ k: "match", text: `${eventName(S, ev)} aujourd'hui.` });
   // Le lundi : salaires et marchandising
   if (wd === 1) {
     const pr = payroll(S);
@@ -730,6 +739,58 @@ function autoFocus(p) {
   return ATTR_KEYS.slice().sort((x, y) => (w[y] * (20 - p.a[y])) - (w[x] * (20 - p.a[x]))).slice(0, 3);
 }
 function setFocus(S, pid, keys) { const p = S.players[pid]; if (!p) return; p.focus = keys.filter(k => ATTR_KEYS.includes(k)).slice(0, 3); }
+
+/* ---------- Scrims (organisés par le staff, entièrement simulés) ---------- */
+// Infos récoltées : ce qu'on a vu de l'adversaire en scrim, et ce qu'il a vu de nous.
+function intelOf(S, tid) { const x = (S.intel || {})[tid]; return x && daysBetween(x.date, S.date) <= 45 ? x : null; }
+function scrimOpponent(S) {
+  const ne = nextEvent(S), avoid = new Set([S.userTeam]);
+  // On évite de scrimer l'adversaire du prochain match officiel.
+  if (ne && ne.pairs) for (const pr of ne.pairs) if (pr.includes(S.userTeam)) pr.forEach(x => avoid.add(x));
+  const cdl = S.order.filter(id => !avoid.has(id) && starters(S, id).length >= 4);
+  const ch = chalTeams(S).filter(id => !avoid.has(id));
+  return (R() < .72 && cdl.length) ? pick(cdl) : (ch.length ? pick(ch) : pick(cdl));
+}
+function scrimDay(S) {
+  const opp = scrimOpponent(S); if (!opp) return;
+  const ser = { a: S.userTeam, b: opp, maps: [], wins: [0, 0], stats: {}, plan: shuffle(["HP", "SND", "HJK"]).map(m => ({ mode: m, map: pick(MAPS[m]) })) };
+  for (const m of ser.plan) {
+    const sim = createMapSim(S, m.mode, m.map, [ser.a, ser.b], [plansFor(S, ser.a, m.mode, m.map), plansFor(S, ser.b, m.mode, m.map)], 0);
+    sim.scrim = true;
+    runMap(sim);
+    ser.maps.push({ mode: sim.mode, map: sim.map, score: sim.score.slice(), winner: sim.winner });
+    ser.wins[sim.winner]++;
+    for (const sd of sim.sides) for (const p of sd.players) {
+      const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, side: sd.id });
+      st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj;
+    }
+    // Tester ses tactiques : le rodage et la maîtrise du mode montent.
+    const ut = S.teams[S.userTeam]; ut.fam[m.mode] = clamp((ut.fam[m.mode] || .8) + .035, .35, 1);
+    for (const p of starters(S, S.userTeam)) { p.mast[m.mode] = clamp(p.mast[m.mode] + .3, 30, 95); p.fatigue = clamp(p.fatigue + 1, 0, 100); }
+  }
+  for (const [pid, st] of Object.entries(ser.stats)) {
+    st.rating = matchRating(st);
+    const p = S.players[pid]; if (!p) continue;
+    const sc = p.scrim || (p.scrim = { n: 0, maps: 0, k: 0, d: 0, rating: 0 });
+    sc.n++; sc.maps += st.maps; sc.k += st.k; sc.d += st.d; sc.rating += st.rating;
+    p.form = clamp(p.form + (st.rating - 6.3) * .06, -3, 3);
+  }
+  // Ce qu'on apprend de lui… et ce qu'il apprend de nous.
+  const ot = S.teams[opp]; ensureTactics(S, ot);
+  S.intel = S.intel || {}; S.intel[opp] = { date: S.date, set: JSON.parse(JSON.stringify(ot.set)) };
+  S.seenBy = S.seenBy || {}; S.seenBy[opp] = { date: S.date, set: JSON.parse(JSON.stringify(S.teams[S.userTeam].set)) };
+  const rec = { date: S.date, opp, maps: ser.maps, wins: ser.wins, stats: ser.stats, oppSet: S.intel[opp].set };
+  S.scrims = S.scrims || []; S.scrims.unshift(rec); if (S.scrims.length > 30) S.scrims.length = 30;
+  S.today.items.push({ k: "scrim", text: `Scrim contre ${ot.name} : ${ser.wins[0]}-${ser.wins[1]} (${ser.maps.map(m => `${MODE_SHORT[m.mode]} ${m.score.join("-")}`).join(", ")}).`, scrim: 0 });
+}
+// Une équipe IA qui nous a scrimés récemment adapte un peu ses réglages contre les nôtres.
+function aiCounterIntel(S, tid, mode, set) {
+  const sb = (S.seenBy || {})[tid];
+  if (!sb || daysBetween(sb.date, S.date) > 30 || !sb.set[mode]) return set;
+  const cs = counterSet(mode, sb.set[mode]).set, out = Object.assign({}, set);
+  for (const k of ["agr", "tempo", "util", "spread"]) if (R() < .5) out[k] = clamp(out[k] + Math.sign(cs[k] - out[k]), 0, 4);
+  return out;
+}
 
 /* ---------- Événements aléatoires ---------- */
 const EVENTS = [
@@ -1115,7 +1176,7 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
     const s = {
       id: tid, tag: S.teams[tid].tag, exec, timeouts: 0, mom: 0, tilt: 0, day,
       plan: plans[i], tac: "equilibre",
-      set: Object.assign(defaultSet(mode), (S.teams[tid].set && S.teams[tid].set[mode]) || {}),
+      set: (() => { const st = Object.assign(defaultSet(mode), (S.teams[tid].set && S.teams[tid].set[mode]) || {}); return tid !== S.userTeam && ids.includes(S.userTeam) ? aiCounterIntel(S, tid, mode, st) : st; })(),
       fam: (S.teams[tid].fam && S.teams[tid].fam[mode]) || .8,
       players: ps.map((p, k) => {
         const ins = (S.teams[tid].instr && S.teams[tid].instr[p.id]) || {};
@@ -1889,7 +1950,10 @@ function scoutReport(S, tid) {
 }
 // Réglages adverses vus par l'analyste : exacts s'il est bon, approximatifs sinon. Sans analyste : rien.
 function scoutSet(S, tid) {
-  const q = staffQ(S, "analyst"); if (!q) return null;
+  const q = staffQ(S, "analyst"), it = intelOf(S, tid);
+  // Un scrim récent donne les vrais réglages, même sans analyste.
+  if (it) { const out = JSON.parse(JSON.stringify(it.set)); out.exact = true; out.fromScrim = it.date; return out; }
+  if (!q) return null;
   const t = S.teams[tid]; ensureTactics(S, t);
   const noise = q >= 15 ? 0 : q >= 11 ? .5 : 1;
   const out = {};
@@ -2158,7 +2222,7 @@ const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
   setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
-  emergencyPick, emergencySign,
+  emergencyPick, emergencySign, intelOf,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
   setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, userAcademies, acOfPlayer, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,
   newSeries, mapSimFor, recordMap, createMapSim, stepMap, runMap, aiAdjust, setPlan, curPlan, timeout, simSeries, applySeries,
