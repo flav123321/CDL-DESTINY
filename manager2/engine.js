@@ -554,7 +554,7 @@ const FX = {
     return `${p.name} rejoint ${t.name}.`;
   },
   sellYouth(S, f) {
-    const p = S.players[f.pid]; const t = S.teams[f.tid]; const ac = userAcademy(S);
+    const p = S.players[f.pid]; const t = S.teams[f.tid]; const ac = acOfPlayer(S, f.pid);
     if (!p || !ac || p.teamId !== ac.id || !t) return "Ce joueur n'est plus dans ton académie.";
     removeFromTeam(S, p); p.teamId = t.id; t.roster.push(p.id); p.until = S.season + 2; p.listed = false; p.salary = salaryAsk(p);
     money(S, f.fee, "Transferts", `Vente de ${p.name} à ${t.name}`);
@@ -600,8 +600,8 @@ function money(S, amount, cat, label) {
   if (S.ledger.length > 400) S.ledger.length = 400;
 }
 function payroll(S) {
-  const ut = S.teams[S.userTeam], ac = ut.academy && S.teams[ut.academy];
-  const pl = ut.roster.concat(ac ? ac.roster : []).reduce((s, id) => s + S.players[id].salary, 0);
+  const ut = S.teams[S.userTeam];
+  const pl = ut.roster.concat(...userAcademies(S).map(a => a.roster)).reduce((s, id) => s + S.players[id].salary, 0);
   const st = Object.values(S.staff).filter(Boolean).reduce((s, x) => s + x.salary, 0);
   return { players: pl, staff: st };
 }
@@ -715,8 +715,8 @@ function setTrain(S, pid, o) { const p = S.players[pid]; if (!p) return; p.train
 function trainDay(S) {
   const tid = S.userTeam, sp = trainSpeed(S, false);
   for (const id of S.teams[tid].roster) trainOne(S, S.players[id], sp);
-  const ac = S.teams[tid].academy && S.teams[S.teams[tid].academy];
-  if (ac) { const spa = trainSpeed(S, true); for (const id of ac.roster) trainOne(S, S.players[id], spa); }
+  const spa = trainSpeed(S, true);
+  for (const ac of userAcademies(S)) for (const id of ac.roster) trainOne(S, S.players[id], spa);
   // Les équipes IA progressent aussi, plus simplement.
   if (R() < .25) for (const oid of S.order) if (oid !== tid) for (const p of starters(S, oid)) { const k = pick(ATTR_KEYS); p.a[k] = clamp(r1(p.a[k] + growth(p) * .5), 1, 20); }
 }
@@ -1873,7 +1873,7 @@ function swapRoster(S, a, b) {
   if (i < 0 || j < 0) return; [t.roster[i], t.roster[j]] = [t.roster[j], t.roster[i]];
   if (!starters(S, S.userTeam).some(p => p.igl)) setIgl(S, S.userTeam);
 }
-function setRole(S, pid, role) { const p = S.players[pid]; if (p && (p.teamId === S.userTeam || p.teamId === S.teams[S.userTeam].academy) && ROLES[role]) p.role = role; }
+function setRole(S, pid, role) { const p = S.players[pid]; if (p && (p.teamId === S.userTeam || userAcademies(S).some(a => a.id === p.teamId)) && ROLES[role]) p.role = role; }
 function setCaptain(S, pid) { const t = S.teams[S.userTeam]; for (const id of t.roster) S.players[id].igl = id === pid; }
 function setTactic(S, key, val, map) {
   const t = S.teams[S.userTeam].tactics;
@@ -1943,7 +1943,7 @@ function nextSeason(S) {
     const fresh = [];
     while (ac.roster.length < 5 || (ac.roster.length < 6 && fresh.length < 1)) { const p = youth(S, null, null, id); ac.roster.push(p.id); fresh.push(p); }
     setIgl(S, id);
-    if (S.teams[S.userTeam].academy === id && fresh.length) msg(S, { from: ac.name, subject: "Nouveaux talents à l'académie", kind: "staff", body: `${fresh.map(p => `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)})`).join(", ")} rejoin${fresh.length > 1 ? "gnent" : "t"} ${ac.name}.` });
+    if (userAcademies(S).some(a => a.id === id) && fresh.length) msg(S, { from: ac.name, subject: "Nouveaux talents à l'académie", kind: "staff", body: `${fresh.map(p => `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)})`).join(", ")} rejoin${fresh.length > 1 ? "gnent" : "t"} ${ac.name}.` });
   }
   for (const id of S.order.concat(S.chOrder)) if (id !== S.userTeam) aiRefill(S, id);
   for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; }
@@ -1958,10 +1958,15 @@ function nextSeason(S) {
 }
 
 /* ---------- Académies ---------- */
-// Vraies académies Challengers : Huntsmen (OpTic Texas) et Falcons Academy (Riyadh Falcons).
+// Vraies académies Challengers 2027 : Huntsmen (OpTic Texas), Falcons Academy (Riyadh Falcons),
+// Gentle Green et Gentle Pink (Paris Gentle Mates). [nom, nationalité, âge, niveau] ; niveau plus haut pour les anciens joueurs de CDL.
 const ACADEMIES = {
-  OPT: { name: "Huntsmen", tag: "HUNT", players: [["oJohnny", "US"], ["Brack", "US"], ["Swooty", "US"]] },
-  RYD: { name: "Falcons Academy", tag: "FALA", players: [["qk4b", "US"], ["Roxas", "US"], ["GloFrosty", "US"], ["KingAbody", "SA"]] },
+  OPT: [{ name: "Huntsmen", tag: "HUNT", players: [["oJohnny", "US"], ["Brack", "US"], ["Swooty", "US"]] }],
+  RYD: [{ name: "Falcons Academy", tag: "FALA", players: [["qk4b", "US"], ["Roxas", "US"], ["GloFrosty", "US"], ["KingAbody", "SA"]] }],
+  PAR: [
+    { name: "Gentle Green", tag: "M8G", color: "#3FAE5A", players: [["Flames", "US", 23, 13], ["Diamondcon", "CA", 22, 12.8], ["Craze", "US", 22, 13], ["Gwinn", "US", 22, 12.8]] },
+    { name: "Gentle Pink", tag: "M8P", players: [["Ruper", "MX"], ["KB", "US"], ["Prodahh", "US"], ["Manny", "US"]] },
+  ],
 };
 const ACADEMY_COST = 300000, ACADEMY_MONTHLY = 12000;
 function youth(S, name, nat, tid, base) {
@@ -1970,30 +1975,44 @@ function youth(S, name, nat, tid, base) {
   p.salary = Math.round(rnd(14000, 30000) / 1000) * 1000; p.until = S.season + 1;
   S.players[p.id] = p; return p;
 }
-function createAcademy(S, tid) {
-  const parent = S.teams[tid]; if (parent.academy && S.teams[parent.academy]) return S.teams[parent.academy];
-  const info = ACADEMIES[tid], id = `${tid}_A`;
-  const t = { id, name: info ? info.name : `${parent.name} Academy`, tag: info ? info.tag : `${parent.tag}A`.slice(0, 4), color: parent.color, prestige: 30, div: "AC", parent: tid, roster: [], chem: 55, tactics: aiTactics(), cash: 0 };
-  S.teams[id] = t; parent.academy = id;
+function createAcademy(S, tid, idx) {
+  idx = idx || 0;
+  const parent = S.teams[tid];
+  parent.academies = parent.academies || (parent.academy ? [parent.academy] : []);
+  const id = idx ? `${tid}_A${idx + 1}` : `${tid}_A`;
+  if (S.teams[id]) { if (!parent.academies.includes(id)) parent.academies.push(id); parent.academy = parent.academies[0]; return S.teams[id]; }
+  const info = (ACADEMIES[tid] || [])[idx];
+  const t = { id, name: info ? info.name : `${parent.name} Academy`, tag: info ? info.tag : `${parent.tag}A`.slice(0, 4), color: (info && info.color) || parent.color, prestige: 30, div: "AC", parent: tid, roster: [], chem: 55, tactics: aiTactics(), cash: 0 };
+  S.teams[id] = t; parent.academies.push(id); parent.academy = parent.academies[0];
   S.acOrder = S.acOrder || []; if (!S.acOrder.includes(id)) S.acOrder.push(id);
   const names = info ? info.players.slice() : [];
-  const n = 5;
-  for (let i = 0; i < n; i++) { const [nm, nat] = names[i] || []; const p = youth(S, nm, nat, id, nm ? rnd(10.6, 12.6) : null); t.roster.push(p.id); }
+  for (let i = 0; i < 5; i++) {
+    const [nm, nat, age, lvl] = names[i] || [];
+    // Un joueur réel déjà présent (agent libre) rejoint l'académie au lieu d'être créé en double.
+    const ex = nm && Object.values(S.players).find(q => q.name === nm && !q.retired);
+    if (ex) { removeFromTeam(S, ex); ex.teamId = id; ex.until = S.season + 1; ex.salary = Math.min(ex.salary, 40000); t.roster.push(ex.id); continue; }
+    const p = youth(S, nm, nat, id, lvl || (nm ? rnd(10.6, 12.6) : null));
+    if (age) { p.age = age; p.pot = clamp(r1(Math.max(roleNote(p) + rnd(.4, 1.6), p.pot - 1.5)), 1, 20); }
+    t.roster.push(p.id);
+  }
   setIgl(S, id); ensureTactics(S, t);
   return t;
 }
 function openAcademy(S) {
   const ut = S.teams[S.userTeam];
-  if (ut.academy) return "Tu as déjà une académie.";
+  if (ut.academy || (ut.academies && ut.academies.length)) return "Tu as déjà une académie.";
   if (S.money < ACADEMY_COST) return `Il faut ${fmtMoney(ACADEMY_COST)} pour ouvrir une académie.`;
   money(S, -ACADEMY_COST, "Fonctionnement", "Ouverture de l'académie");
   const t = createAcademy(S, S.userTeam);
   addNews(S, `${ut.name} lance son académie : ${t.name}.`);
   return null;
 }
-function userAcademy(S) { const ut = S.teams[S.userTeam]; return ut.academy ? S.teams[ut.academy] : null; }
+function userAcademies(S) { const ut = S.teams[S.userTeam]; return (ut.academies || (ut.academy ? [ut.academy] : [])).map(id => S.teams[id]).filter(Boolean); }
+function userAcademy(S) { return userAcademies(S)[0] || null; }
+// Académie (du joueur humain) où se trouve ce jeune, ou d'où il est prêté.
+function acOfPlayer(S, pid) { const p = S.players[pid]; if (!p) return null; return userAcademies(S).find(a => a.id === p.teamId || (p.loan && p.loan.from === a.id)) || null; }
 function promote(S, pid) {
-  const p = S.players[pid], ut = S.teams[S.userTeam], ac = userAcademy(S);
+  const p = S.players[pid], ut = S.teams[S.userTeam], ac = acOfPlayer(S, pid);
   if (!p || !ac || p.teamId !== ac.id) return "Ce joueur n'est pas dans ton académie.";
   if (ut.roster.length >= 6) return "Ton équipe première est complète (6 joueurs).";
   removeFromTeam(S, p); p.teamId = ut.id; ut.roster.push(p.id); p.listed = false;
@@ -2003,7 +2022,7 @@ function promote(S, pid) {
   return null;
 }
 function demote(S, pid) {
-  const p = S.players[pid], ut = S.teams[S.userTeam], ac = userAcademy(S);
+  const p = S.players[pid], ut = S.teams[S.userTeam], ac = userAcademies(S).find(a => a.roster.length < 6) || userAcademy(S);
   if (!p || !ac || p.teamId !== ut.id) return "Ce joueur n'est pas dans ton équipe.";
   if (ac.roster.length >= 6) return "L'académie est complète (6 joueurs).";
   if (ut.roster.length <= 4) return "Il te faut au moins 4 joueurs en équipe première.";
@@ -2012,7 +2031,7 @@ function demote(S, pid) {
   return null;
 }
 function loanOut(S, pid, tid) {
-  const p = S.players[pid], ac = userAcademy(S), to = S.teams[tid];
+  const p = S.players[pid], ac = acOfPlayer(S, pid), to = S.teams[tid];
   if (!p || !ac || p.teamId !== ac.id || !to || to.div !== "CH") return "Prêt impossible.";
   removeFromTeam(S, p); p.teamId = to.id; to.roster.unshift(p.id); p.loan = { from: ac.id, until: S.season }; p.listed = false;
   addNews(S, `${p.name} est prêté par ${ac.name} à ${to.name} jusqu'à la fin de la saison.`);
@@ -2025,8 +2044,8 @@ function recallLoan(S, pid) {
   removeFromTeam(S, p); p.teamId = ac.id; ac.roster.push(p.id); p.loan = null; return null;
 }
 const YOUTH_SCOUT = 20000;
-function scoutYouth(S) {
-  const ac = userAcademy(S); if (!ac) return "Pas d'académie.";
+function scoutYouth(S, acId) {
+  const ac = (acId && userAcademies(S).find(a => a.id === acId)) || userAcademy(S); if (!ac) return "Pas d'académie.";
   if (ac.roster.length >= 6) return "L'académie est complète (6 jeunes).";
   if (S.money < YOUTH_SCOUT) return `Il faut ${fmtMoney(YOUTH_SCOUT)}.`;
   money(S, -YOUTH_SCOUT, "Fonctionnement", "Détection de jeunes");
@@ -2034,10 +2053,12 @@ function scoutYouth(S) {
   return `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)}) rejoint ${ac.name}.`;
 }
 function listForSale(S, pid, on) { const p = S.players[pid]; if (p) p.listed = !!on; }
-function releaseYouth(S, pid) { const p = S.players[pid], ac = userAcademy(S); if (!p || !ac || p.teamId !== ac.id) return "Impossible."; removeFromTeam(S, p); p.listed = false; return null; }
+function releaseYouth(S, pid) { const p = S.players[pid], ac = acOfPlayer(S, pid); if (!p || !ac || p.teamId !== ac.id) return "Impossible."; removeFromTeam(S, p); p.listed = false; return null; }
 // Le 1er du mois : coût de l'académie et offres pour les jeunes en vente (ou très prometteurs).
 function academyMonth(S) {
-  const ac = userAcademy(S); if (!ac) return;
+  for (const ac of userAcademies(S)) academyMonthOne(S, ac);
+}
+function academyMonthOne(S, ac) {
   money(S, -ACADEMY_MONTHLY, "Fonctionnement", `Académie ${ac.name}`);
   for (const id of ac.roster.slice()) {
     const p = S.players[id]; if (!p) continue;
@@ -2100,8 +2121,8 @@ function chalWeek(S) {
     tb[a].w += wa; tb[a].l += !wa; tb[b].w += !wa; tb[b].l += wa;
     tb[a].mw += ser.wins[0]; tb[a].ml += ser.wins[1]; tb[b].mw += ser.wins[1]; tb[b].ml += ser.wins[0];
     S.chal.results.unshift({ date: S.date, a, b, wins: ser.wins, winner: ser.winner, maps: ser.maps.map(m => ({ mode: m.mode, score: m.score })), top: Object.entries(ser.stats).sort((x, y) => y[1].rating - x[1].rating).slice(0, 2).map(([pid, st]) => ({ pid, k: st.k, d: st.d, r: st.rating })) });
-    const ac = userAcademy(S);
-    if (ac && (a === ac.id || b === ac.id)) { const me = a === ac.id ? 0 : 1, sc = me ? ser.wins.slice().reverse() : ser.wins; addNews(S, `Challengers : ${ac.name} ${ser.winner === ac.id ? "bat" : "perd contre"} ${S.teams[me ? a : b].name} ${sc.join("-")}.`); }
+    const ac = userAcademies(S).find(x => x.id === a || x.id === b);
+    if (ac) { const me = a === ac.id ? 0 : 1, sc = me ? ser.wins.slice().reverse() : ser.wins; addNews(S, `Challengers : ${ac.name} ${ser.winner === ac.id ? "bat" : "perd contre"} ${S.teams[me ? a : b].name} ${sc.join("-")}.`); }
   }
   if (S.chal.results.length > 80) S.chal.results.length = 80;
 }
@@ -2112,7 +2133,8 @@ function chalTable(S) {
 // Mise à niveau des anciennes sauvegardes et des nouvelles équipes.
 function ensureAll(S) {
   S.acOrder = S.acOrder || [];
-  for (const tid of Object.keys(ACADEMIES)) if (S.teams[tid] && !S.teams[tid].academy) createAcademy(S, tid);
+  for (const tid of Object.keys(ACADEMIES)) if (S.teams[tid]) ACADEMIES[tid].forEach((_, i) => createAcademy(S, tid, i));
+  for (const t of Object.values(S.teams)) if (t.academy && !t.academies) t.academies = [t.academy];
   for (const t of Object.values(S.teams)) ensureTactics(S, t);
   for (const p of Object.values(S.players)) if (!p.train) p.train = { int: 2, mode: null };
 }
@@ -2138,7 +2160,7 @@ const API = {
   setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
-  setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,
+  setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, userAcademies, acOfPlayer, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,
   newSeries, mapSimFor, recordMap, createMapSim, stepMap, runMap, aiAdjust, setPlan, curPlan, timeout, simSeries, applySeries,
   starters, teamNote, teamRating, roleNote, note, bestRole, fightRating, salaryAsk, marketValue, buyout, interest, makeOffer, release, releaseCost,
   search, swapRoster, setRole, setCaptain, setTactic, planFor, scoutReport, setFocus, autoFocus,

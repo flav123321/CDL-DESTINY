@@ -1258,7 +1258,7 @@ function vTraining(ps, academy) {
 
 /* ---------- Académie ---------- */
 function vAcademy() {
-  const ac = E.userAcademy(S), tab = ui.tab.ac || "eff";
+  const acs = E.userAcademies(S), ac = acs.find(a => a.id === ui.acSel) || acs[0], tab = ui.tab.ac || "eff";
   if (!ac) {
     const can = S.money >= E.ACADEMY_COST;
     const others = (S.acOrder || []).map(id => T(id)).filter(Boolean);
@@ -1278,7 +1278,7 @@ function vAcademy() {
   const tabs = [["eff", "Effectif"], ["train", "Entraînement"], ["chal", "Challengers"]];
   let body = "";
   const warn = ps.length < 4 ? `<div class="answered" style="margin-bottom:12px;border-left-color:var(--loss)">Il faut au moins 4 jeunes pour jouer les matchs Challengers. Recrute un jeune ou rappelle un joueur prêté.</div>` : "";
-  const recruit = `<div class="row wrap" style="margin-bottom:12px;gap:10px"><button class="btn pri" data-act="acScout" ${ps.length >= 6 ? "disabled" : ""}>Détecter un jeune talent (${M(E.YOUTH_SCOUT)})</button><span class="dim" style="font-size:13px">Ton recruteur trouve un joueur de 17 à 20 ans à fort potentiel.</span></div>`;
+  const recruit = `<div class="row wrap" style="margin-bottom:12px;gap:10px"><button class="btn pri" data-act="acScout" data-id="${ac.id}" ${ps.length >= 6 ? "disabled" : ""}>Détecter un jeune talent (${M(E.YOUTH_SCOUT)})</button><span class="dim" style="font-size:13px">Ton recruteur trouve un joueur de 17 à 20 ans à fort potentiel.</span></div>`;
   if (tab === "eff") body = warn + recruit + `<div class="tw"><table><thead><tr><th class="sticky">Joueur</th><th>Âge</th><th>Rôle</th><th class="c">Note</th><th>Potentiel</th><th class="num">Séries</th><th class="num">K/D</th><th class="num">Note moy.</th><th>Actions</th></tr></thead><tbody>
       ${ps.map(p => `<tr><td class="sticky"><button class="row linkb" style="gap:6px" data-act="openPlayer" data-id="${p.id}">${face(p, "xs")}${fl(p.nat)}<b>${esc(p.name)}</b>${p.listed ? ' <span class="tag bad">En vente</span>' : ""}</button></td><td>${p.age}</td><td>${E.ROLES[p.role].label}</td><td class="c">${noteB(E.note(p))}</td><td>${potTxt(p)} <span class="dim">(${p.pot.toFixed(1)})</span></td>
         <td class="num">${p.ss.series}</td><td class="num">${kd(p.ss.k, p.ss.d)}</td><td class="num">${p.ss.series ? rateB(p.ss.rating / p.ss.series) : "-"}</td>
@@ -1291,15 +1291,16 @@ function vAcademy() {
     <p class="dim" style="margin-top:10px;font-size:13px">Les jeunes en vente reçoivent des offres le 1er du mois. Un prêt en Challengers les fait jouer toute la saison. Tu peux envoyer un joueur de 21 ans ou moins de l'équipe première vers l'académie depuis sa fiche.</p>`;
   if (tab === "train") body = vTraining(ps, true);
   if (tab === "chal") body = chalPanel();
-  return `<div class="page-h">${crest(ac.id, "lg")}<h1>${esc(ac.name)}</h1><span class="dim">${ps.length}/6 jeunes, ${M(E.ACADEMY_MONTHLY)} par mois + salaires</span></div>
+  const pick = acs.length > 1 ? `<div class="chips" style="margin:-4px 0 12px">${acs.map(a => `<button class="chip" data-act="acSel" data-id="${a.id}" aria-pressed="${a.id === ac.id}">${esc(a.name)}</button>`).join("")}</div>` : "";
+  return `<div class="page-h">${crest(ac.id, "lg")}<h1>${esc(ac.name)}</h1><span class="dim">${ps.length}/6 joueurs, ${M(E.ACADEMY_MONTHLY)} par mois + salaires${acs.length > 1 ? `, ${acs.length} équipes académie` : ""}</span></div>${pick}
     <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="ac" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
 }
 function chalPanel() {
-  const tb = E.chalTable(S), ac = E.userAcademy(S);
-  const res = (S.chal && S.chal.season === S.season ? S.chal.results : []).filter(r => !ac || ui.chalAll || r.a === ac.id || r.b === ac.id).slice(0, 14);
+  const tb = E.chalTable(S), acs = E.userAcademies(S), mine = id => acs.some(a => a.id === id), ac = acs[0];
+  const res = (S.chal && S.chal.season === S.season ? S.chal.results : []).filter(r => !ac || ui.chalAll || mine(r.a) || mine(r.b)).slice(0, 14);
   return `<div class="grid g2" style="margin-top:14px;align-items:start">
     <div class="panel"><div class="ph"><h3>Classement Challengers</h3></div><div class="tw" style="border:0"><table><thead><tr><th class="num">#</th><th>Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${ac && r.id === ac.id ? "me" : ""}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="${mine(r.id) ? "me" : ""}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:12.5px;padding:8px 14px 12px">Une série par équipe chaque samedi, de janvier à juin.</p></div>
     <div class="panel"><div class="ph"><h3>Résultats</h3>${ac ? `<button class="btn sm right" data-act="chalAll">${ui.chalAll ? "Seulement mon académie" : "Tous les matchs"}</button>` : ""}</div><div>
       ${res.length ? res.map(r => `<div class="chres"><span class="dim mono">${esc(E.fmtDate(r.date))}</span><span class="row" style="gap:6px">${crest(r.a, "sm")}<b class="${r.winner === r.a ? "" : "dim"}">${esc(T(r.a).tag)}</b></span><b class="mono">${r.wins.join("-")}</b><span class="row" style="gap:6px"><b class="${r.winner === r.b ? "" : "dim"}">${esc(T(r.b).tag)}</b>${crest(r.b, "sm")}</span><small class="dim">${r.top.map(x => `${esc((P(x.pid) || {}).name || "?")} ${x.k}/${x.d}`).join(", ")}</small></div>`).join("") : '<div class="empty">Pas encore de match Challengers cette saison.</div>'}
@@ -1327,8 +1328,8 @@ function potTxt(p) {
 /* ---------- Fiche joueur ---------- */
 function vPlayer(id) {
   const p = P(id); if (!p) return "";
-  const acad = E.userAcademy(S);
-  const youthMine = acad && p.teamId === acad.id;
+  const youthAc = E.acOfPlayer(S, id), acad = E.userAcademies(S).find(a => a.roster.length < 6) || E.userAcademy(S);
+  const youthMine = !!(youthAc && p.teamId === youthAc.id);
   const mine = p.teamId === S.userTeam || youthMine;
   const team = p.teamId ? T(p.teamId) : null;
   const n = E.note(p);
@@ -1872,7 +1873,8 @@ const ACT = {
   acRelease(d) { if (!confirm("Libérer ce jeune ? Il quittera l'académie.")) return; const r = E.releaseYouth(S, d.id); if (r) toast(r); save(); render(); },
   acRecall(d) { const r = E.recallLoan(S, d.id); if (r) toast(r); save(); render(); },
   chalAll() { ui.chalAll = !ui.chalAll; render(); },
-  acScout() { const r = E.scoutYouth(S); toast(r); save(); render(); },
+  acScout(d) { const r = E.scoutYouth(S, d.id); toast(r); save(); render(); },
+  acSel(d) { ui.acSel = d.id; render(); },
   quitGame() { save(); S = null; ui.view = "home"; ui.sheet = null; render(); window.scrollTo({ top: 0 }); },
   imgTeam(d) { ui.imgTeam = d.id; render(); },
   packExport() { exportPack(); },
