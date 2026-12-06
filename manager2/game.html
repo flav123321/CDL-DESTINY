@@ -119,6 +119,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .crest.sm text,.crest.sm path[fill="#ffffff"]{display:none}
 .crest.md{width:34px;height:37px}
 .crest.lg{width:46px;height:50px}
+.crest.tap{cursor:pointer}
+.crest.tap:active{transform:scale(.92)}
+.bm .click{cursor:pointer}
 .crest.xl{width:70px;height:77px}
 .tag{display:inline-block;padding:2px 7px;font:600 12px/1.35 var(--body);background:var(--panel3);color:var(--dim);border:1px solid var(--line2);border-radius:3px}
 .tag.igl{background:#2f6fb3;border-color:#2f6fb3;color:#fff}
@@ -988,7 +991,7 @@ function shrinkImage(file, size, square) {
     im.src = url;
   });
 }
-const crest = (id, cls) => crestOf(T(id), cls);
+const crest = (id, cls) => { const h = crestOf(T(id), cls); return S && S.teams && S.teams[id] && id !== "MIX" ? h.replace(/^<span class="crest/, `<span data-act="openTeam" data-id="${esc(id)}" role="button" class="crest tap`) : h; };
 // Couleurs du club en variables globales : barre du haut, onglets, sélections, centre de match.
 function applyTeamColors() {
   const st = document.documentElement.style;
@@ -1427,7 +1430,7 @@ function chalPanel() {
   const res = (S.chal && S.chal.season === S.season ? S.chal.results : []).filter(r => !ac || ui.chalAll || mine(r.a) || mine(r.b)).slice(0, 14);
   return `<div class="grid g2" style="margin-top:14px;align-items:start">
     <div class="panel"><div class="ph"><h3>Classement Challengers</h3></div><div class="tw" style="border:0"><table><thead><tr><th class="num">#</th><th>Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${mine(r.id) ? "me" : ""}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="click ${mine(r.id) ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:12.5px;padding:8px 14px 12px">Une série par équipe chaque samedi, de janvier à juin.</p></div>
     <div class="panel"><div class="ph"><h3>Résultats</h3>${ac ? `<button class="btn sm right" data-act="chalAll">${ui.chalAll ? "Seulement mon académie" : "Tous les matchs"}</button>` : ""}</div><div>
       ${res.length ? res.map(r => `<div class="chres"><span class="dim mono">${esc(E.fmtDate(r.date))}</span><span class="row" style="gap:6px">${crest(r.a, "sm")}<b class="${r.winner === r.a ? "" : "dim"}">${esc(T(r.a).tag)}</b></span><b class="mono">${r.wins.join("-")}</b><span class="row" style="gap:6px"><b class="${r.winner === r.b ? "" : "dim"}">${esc(T(r.b).tag)}</b>${crest(r.b, "sm")}</span><small class="dim">${r.top.map(x => `${esc((P(x.pid) || {}).name || "?")} ${x.k}/${x.d}`).join(", ")}</small></div>`).join("") : '<div class="empty">Pas encore de match Challengers cette saison.</div>'}
@@ -1632,23 +1635,92 @@ function counterOf(key, plan) {
   return E.PLANS.SND_DEF[{ rush: "stack", defaut: "etale", lent: "etale", split: "etale" }[plan]].label;
 }
 
+/* ---------- Fiche d'équipe (s'ouvre en touchant un écusson ou une ligne de classement) ---------- */
+function mercatoLine(x, tid) {
+  const to = T(x.to), from = x.from && T(x.from);
+  const inn = !tid || x.to === tid;
+  const who = `<button class="linkb" data-act="openPlayer" data-id="${x.pid}"><b>${esc(x.name)}</b></button>`;
+  const fee = x.fee ? M(x.fee) : x.promo ? "promu" : "libre";
+  const text = !tid
+    ? `${crest(x.to, "sm")} <b>${esc(to.name)}</b> recrute ${who} <span class="dim">(${from ? `${x.promo ? "de son académie " : "de "}${esc(from.name)}, ${fee}` : "agent libre"})</span>`
+    : inn ? `<span class="tag good">Arrivée</span> ${who} <span class="dim">${from ? `de ${esc(from.name)} · ${fee}` : "agent libre"}</span>`
+      : `<span class="tag bad">Départ</span> ${who} <span class="dim">vers ${esc(to.name)} · ${fee}</span>`;
+  const after = inn ? `<small class="dim">${esc(x.why)}. ${esc(x.outName)} ${x.freed === x.out ? "est libéré" : "passe remplaçant"}${x.freedName && x.freed !== x.out ? `, ${esc(x.freedName)} est libéré` : ""}.</small>` : "";
+  return `<div class="newsl"><span class="mono dim">${esc(E.fmtDate(x.date))}</span><span>${text}${after ? `<br>${after}` : ""}</span></div>`;
+}
+function teamResults(tid) {
+  const from = E.seasonStart(S), out = [];
+  S.results.forEach((r, i) => { if (r.date >= from && r.kind !== "chal" && (r.a === tid || r.b === tid)) out.push({ r, i }); });
+  const ch = (S.chal && S.chal.season === S.season && S.chal.results) || [];
+  for (const r of ch) if (r.a === tid || r.b === tid) { const j = S.results.findIndex(x => x.kind === "chal" && x.date === r.date && x.a === r.a && x.b === r.b); out.push({ r, i: j >= 0 ? j : null, chal: true }); }
+  return out.sort((x, y) => (x.r.date < y.r.date ? 1 : -1));
+}
+function vTeamSheet(tid) {
+  const t = T(tid); if (!t) return "";
+  const sm = E.teamSummary(S, tid), tab = ui.tsTab || "eff";
+  const ps = t.roster.map(P).filter(Boolean);
+  const streak = sm.streak > 1 ? `${sm.streak} victoires de suite` : sm.streak < -1 ? `${-sm.streak} défaites de suite` : sm.w + sm.l ? (sm.streak > 0 ? "Vient de gagner" : "Vient de perdre") : "Pas encore joué";
+  const parent = t.parent && T(t.parent);
+  const acs = (t.academies || []).map(T).filter(Boolean);
+  let body = "";
+  if (tab === "eff") {
+    const row = (p, i) => { const avg = p.ss.series ? p.ss.rating / p.ss.series : null; return `<tr class="click" data-act="openPlayer" data-id="${p.id}"><td class="sticky"><span class="row" style="gap:6px">${face(p, "xs")}${fl(p.nat)}<b>${esc(p.name)}</b>${p.igl ? ' <span class="tag igl">IGL</span>' : ""}${p.id === S.me ? ' <span class="tag good">Toi</span>' : ""}${p.moved === S.season && p.teamId === tid && (S.transfers || []).some(x => x.pid === p.id && x.to === tid) ? ' <span class="tag good">Recrue</span>' : ""}</span></td><td>${E.ROLES[p.role].label}</td><td class="num">${p.age}</td><td class="c">${noteB(E.note(p))}</td><td>${lvl(formTxt(p.form))}</td><td class="num">${p.ss.series}</td><td class="num">${kd(p.ss.k, p.ss.d)}</td><td class="c">${avg ? rateB(avg) : "-"}</td><td class="num">${p.until || "-"}</td></tr>`; };
+    const head = `<thead><tr><th class="sticky">Joueur</th><th>Rôle</th><th class="num">Âge</th><th class="c">Note</th><th>Forme</th><th class="num">Séries</th><th class="num">K/D</th><th class="c">Note moy.</th><th class="num">Contrat</th></tr></thead>`;
+    body = `<div class="lab">Titulaires</div><div class="tw"><table>${head}<tbody>${ps.slice(0, 4).map(row).join("")}</tbody></table></div>
+      ${ps.length > 4 ? `<div class="lab">Remplaçants</div><div class="tw"><table>${head}<tbody>${ps.slice(4).map(row).join("")}</tbody></table></div>` : ""}
+      ${acs.length ? `<div class="lab">Académie</div><div class="chips">${acs.map(a => `<button class="chip" data-act="openTeam" data-id="${a.id}">${crest(a.id, "sm")} ${esc(a.name)}</button>`).join("")}</div>` : ""}
+      ${parent ? `<div class="lab">Équipe mère</div><div class="chips"><button class="chip" data-act="openTeam" data-id="${parent.id}">${crest(parent.id, "sm")} ${esc(parent.name)}</button></div>` : ""}`;
+  } else if (tab === "res") {
+    const rs = teamResults(tid);
+    body = `<div class="panel"><div>${rs.map(({ r, i, chal }) => { const me = r.a === tid ? 0 : 1, opp = me ? r.a : r.b, w = r.winner === tid, sc = me ? r.wins.slice().reverse() : r.wins; const inner = `<i class="${w ? "w" : "l"}">${w ? "V" : "D"}</i>${crest(opp, "sm")}<span class="grow"><b>${esc(T(opp).name)}</b><small>${esc(chal ? "Challengers" : r.label)} · ${esc(E.fmtDate(r.date))}</small></span><b class="mono ${w ? "win" : "loss"}">${sc.join("-")}</b>`; return i != null ? `<button class="resl" data-act="openSeries" data-i="${i}">${inner}</button>` : `<div class="resl" style="cursor:default">${inner}</div>`; }).join("") || '<div class="empty">Aucun match cette saison.</div>'}</div></div>`;
+  } else {
+    const tr = (S.transfers || []).filter(x => x.season === S.season && (x.to === tid || x.from === tid));
+    body = `<div class="panel"><div>${tr.map(x => mercatoLine(x, tid)).join("") || '<div class="empty">Aucun mouvement cette saison.</div>'}</div></div>
+      <p class="dim" style="font-size:13px">Les équipes recrutent pendant la saison quand les résultats ne suivent pas, jusqu'à la fin des qualifs du Major IV.</p>`;
+  }
+  const rankTxt = sm.rank ? `${sm.rank}<small class="dim"> / ${sm.of}</small>` : "-";
+  const expTxt = sm.rank && sm.exp ? (sm.rank - sm.exp >= 2 ? `<small class="loss">sous son niveau (${sm.exp}e attendu)</small>` : sm.exp - sm.rank >= 2 ? `<small class="win">au-dessus de son niveau (${sm.exp}e attendu)</small>` : `<small class="dim">à son niveau</small>`) : "";
+  return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet" role="dialog" aria-label="${esc(t.name)}">
+    <div class="sh"><button class="close" data-act="closeSheet" aria-label="Fermer">×</button>${crest(tid, "sm")}<b style="font:800 20px/1 var(--display)">${esc(t.name)}</b><span class="right dim">${esc(E.divLabel(t.div))}</span></div>
+    <div class="sb grid" style="gap:14px">
+      <div class="phero" style="--c:${esc(t.color)}">
+        ${crest(tid, "lg")}
+        <div class="grow"><h2 style="font-size:30px">${esc(t.name)}</h2>
+          <div class="row wrap" style="margin-top:6px;gap:6px"><span class="tag">${esc(t.tag)}</span><span class="tag">${esc(E.divLabel(t.div))}</span>${tid === FT() ? `<span class="tag good">${isP() ? "Ton équipe" : "Ton club"}</span>` : ""}</div>
+          <div class="pfacts"><div><span class="lab">Classement</span><b>${rankTxt}</b>${expTxt}</div><div><span class="lab">Note d'équipe</span><b>${E.teamNote(S, tid).toFixed(1)}</b></div><div><span class="lab">Cohésion</span><b>${Math.round(t.chem)}</b></div><div><span class="lab">Forme</span><b>${formDots(tid, 5)}</b></div></div>
+        </div></div>
+      <div class="statt">${[["Séries", sm.w + sm.l], ["Victoires", sm.w], ["Défaites", sm.l], ["Maps", `${sm.mw}-${sm.ml}`], [t.div === "CDL" ? "Points CDL" : "Série", t.div === "CDL" ? sm.pts : (sm.streak > 0 ? "V" : sm.streak < 0 ? "D" : "") + (Math.abs(sm.streak) || "-")], ["En ce moment", `<small style="font-size:13px">${streak}</small>`]].map(([l, v]) => `<div><span class="lab">${l}</span><b>${v}</b></div>`).join("")}</div>
+      <div class="chips">${[["eff", "Effectif"], ["res", "Résultats"], ["mer", "Transferts"]].map(([k, l]) => `<button class="chip" data-act="tsTab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
+      ${body}
+    </div></div></div>`;
+}
+function vMercato() {
+  const tr = (S.transfers || []).filter(x => x.season === S.season);
+  const open = E.mercatoOpen(S);
+  return `<div class="panel"><div class="ph"><h3>Transferts de la saison ${S.season}</h3><span class="right ${open ? "win" : "dim"}">${open ? "Mercato ouvert" : S.date.slice(5) > "06-11" || S.phase !== "season" ? "Effectifs verrouillés" : "Fermé cette semaine (LAN)"}</span></div>
+    <div>${tr.map(x => mercatoLine(x)).join("") || '<div class="empty">Aucun transfert pour l\'instant. Les équipes qui perdent bougent les premières, à partir de janvier.</div>'}</div></div>
+    <p class="dim" style="font-size:13px;margin-top:6px">Touche un écusson pour ouvrir la fiche d'une équipe.</p>`;
+}
+
 /* ---------- Compétitions ---------- */
 function vComp() {
   const tab = ui.tab.comp || "pts";
-  const tabs = [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"]];
+  const tabs = [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["mer", "Transferts"]];
   let body = "";
   if (tab === "pts") {
     const tb = E.pointsTable(S);
     body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">Points CDL</th><th>Forme</th>${E.SEASON_DATES.majors.map(m => `<th class="num">${m.name.replace("Major ", "M")}</th>`).join("")}<th class="c">Note</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""} ${i === 7 ? "cut" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="click ${r.id === FT() ? "me" : ""} ${i === 7 ? "cut" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">Les 8 premiers au classement des points CDL jouent les Champs. Colonnes M1 à M4 : place à chaque Major.</p>`;
   } else if (tab === "qual") {
     const q = E.qualTable(S);
-    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
+    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="click ${r.id === FT() ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
   } else if (tab === "bracket") {
     const B = S.bracket;
     if (!B) body = `<div class="panel"><div class="empty">Pas de phase finale en cours. Elle s'ouvre après la 5e journée de qualifs.</div></div>`;
-    else body = `<div class="lab" style="margin-bottom:10px">${esc(B.name)}</div><div class="bracket">${["Quarts", "Demies", "Finale"].map((nm, st) => `<div><div class="lab" style="margin-bottom:6px">${nm}</div>${(B.rounds[st] || []).map((pr, i) => { const res = (B.results[st] || [])[i]; return `<div class="bm">${pr.map(id => `<div class="${res ? (res.winner === id ? "w" : "l") : ""}">${crest(id, "sm")}<span class="grow">${esc(T(id).tag)}</span></div>`).join("")}</div>`; }).join("") || '<div class="dim">À venir</div>'}</div>`).join("")}</div>`;
+    else body = `<div class="lab" style="margin-bottom:10px">${esc(B.name)}</div><div class="bracket">${["Quarts", "Demies", "Finale"].map((nm, st) => `<div><div class="lab" style="margin-bottom:6px">${nm}</div>${(B.rounds[st] || []).map((pr, i) => { const res = (B.results[st] || [])[i]; return `<div class="bm">${pr.map(id => `<div class="click ${res ? (res.winner === id ? "w" : "l") : ""}" data-act="openTeam" data-id="${id}">${crest(id, "sm")}<span class="grow">${esc(T(id).tag)}</span></div>`).join("")}</div>`; }).join("") || '<div class="dim">À venir</div>'}</div>`).join("")}</div>`;
+  } else if (tab === "mer") {
+    body = vMercato();
   } else {
     const rs = S.results.map((r, i) => ({ r, i })).filter(x => x.r.a === FT() || x.r.b === FT() || ui.allRes).reverse().slice(0, 60);
     body = `<div class="row" style="margin-bottom:8px"><button class="chip" data-act="allRes" aria-pressed="${!!ui.allRes}">Tous les matchs</button></div>
@@ -1891,7 +1963,10 @@ function renderOverlay() {
   else if (ui.sheet && ui.sheet.kind === "series") ov.innerHTML = vSeriesSheet(ui.sheet.i);
   else if (ui.sheet && ui.sheet.kind === "scrim") ov.innerHTML = vScrimSheet(ui.sheet.i);
   else if (ui.sheet && ui.sheet.kind === "pm") ov.innerHTML = vPostMatch(ui.sheet.i);
+  else if (ui.sheet && ui.sheet.kind === "team") ov.innerHTML = vTeamSheet(ui.sheet.id);
   else ov.innerHTML = "";
+  // Retour à la fiche d'équipe quand on en a ouvert un joueur ou un match.
+  if (ui.back && ui.sheet && ui.sheet.kind !== "team") { const sh = ov.querySelector(".sh"); if (sh) sh.insertAdjacentHTML("beforeend", `<button class="btn sm" data-act="sheetBack" style="order:-1">← ${esc(T(ui.back.id) ? T(ui.back.id).tag : "Retour")}</button>`); }
   if (ui.help) ov.innerHTML += vHelp();
   hideTip();
 }
@@ -1951,8 +2026,13 @@ const ACT = {
   answer(d) { const res = E.answer(S, d.m, d.o); save(); render(); if (res) toast(res); },
   tab(d) { ui.tab[d.g] = d.v; render(); },
   sort(d) { if (ui.sort.k === d.k) ui.sort.dir *= -1; else ui.sort = { k: d.k, dir: d.k === "name" || d.k === "age" ? 1 : -1 }; render(); },
-  openPlayer(d) { ui.offer = null; openSheet({ kind: "player", id: d.id }); },
-  closeSheet(d, el, ev) { if (d.self && ev.target !== el) return; ui.sheet = null; renderOverlay(); },
+  openPlayer(d) { ui.offer = null; ui.back = ui.sheet && ui.sheet.kind === "team" ? ui.sheet : ui.sheet ? ui.back : null; openSheet({ kind: "player", id: d.id }); },
+  openTeam(d, el, ev) {
+    // Pendant un match en direct, l'écusson laisse passer le clic au bouton qui le contient.
+    if (!S || !T(d.id) || ui.series) { const up = el && el.parentElement && el.parentElement.closest("[data-act]"); if (up && up.dataset.act !== "openTeam") { const fn = ACT[up.dataset.act] || (window.LIVE && window.LIVE[up.dataset.act]); if (fn) fn(up.dataset, up, ev); } return; } ui.back = null; if (!ui.sheet || ui.sheet.kind !== "team" || ui.sheet.id !== d.id) ui.tsTab = "eff"; openSheet({ kind: "team", id: d.id }); const sb = document.querySelector("#ov .sheet"); if (sb) sb.scrollTop = 0; },
+  tsTab(d) { ui.tsTab = d.v; renderOverlay(); },
+  sheetBack() { const b = ui.back; ui.back = null; if (b) openSheet(b); },
+  closeSheet(d, el, ev) { if (d.self && ev.target !== el) return; ui.sheet = null; ui.back = null; renderOverlay(); },
   swapMode() { ui.swap = !ui.swap; ui.sel = null; render(); },
   pickRow(d) {
     if (!ui.sel) { ui.sel = d.id; render(); return; }
@@ -1984,7 +2064,7 @@ const ACT = {
   presetDel(d) { E.deletePreset(S, d.id); save(); render(); },
   applyCounter(d) { const sr = E.scoutSet(S, d.opp); if (!sr) return; const cs = E.counterSet(d.mode, sr[d.mode]).set; for (const k of ["agr", "tempo", "util", "spread"]) E.setSetting(S, d.mode, k, cs[k]); if (d.mode === "HP" && cs.setup != null) E.setSetting(S, "HP", "setup", cs.setup); save(); toast(`Contre appliqué en ${MODE_LAB[d.mode]}.`); render(); },
   allRes() { ui.allRes = !ui.allRes; render(); },
-  openSeries(d) { openSheet({ kind: "series", i: Number(d.i) }); },
+  openSeries(d) { ui.back = ui.sheet && ui.sheet.kind === "team" ? ui.sheet : null; openSheet({ kind: "series", i: Number(d.i) }); },
   openScrim(d) { openSheet({ kind: "scrim", i: Number(d.i) }); },
   mk(d) { ui.mk[d.g] = d.v; render(); },
   campaign() { const g = E.marketingCampaign(S); save(); render(); toast(g ? `+${g.toLocaleString("fr-FR")} fans.` : "Pas assez d'argent."); },

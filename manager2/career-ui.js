@@ -370,14 +370,14 @@ function vTeamP() {
 }
 function chalTableP() {
   const tb = E.chalTable(S), ft = FT();
-  return `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th><th class="c">Note</th></tr></thead><tbody>${tb.map((r, i) => `<tr class="${r.id === ft ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td><td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th><th class="c">Note</th></tr></thead><tbody>${tb.map((r, i) => `<tr class="click ${r.id === ft ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td><td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function vCompP() {
   const tab = ui.tab.comp || "pts";
   if (tab === "chal") return `<div class="page-h"><h1>Compétitions</h1><span class="dim">Saison ${S.season}</span></div><div class="tabs">${compTabsP(tab)}</div>${chalTableP()}`;
   return vComp().replace(/<div class="tabs">[\s\S]*?<\/div>/, `<div class="tabs">${compTabsP(tab)}</div>`);
 }
-function compTabsP(tab) { return [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["chal", "Challengers"]].map(([k, l]) => `<button data-act="tab" data-g="comp" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join(""); }
+function compTabsP(tab) { return [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["chal", "Challengers"], ["mer", "Transferts"]].map(([k, l]) => `<button data-act="tab" data-g="comp" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join(""); }
 function vCalendarP() { return vCalendar(); }
 
 /* ---------- Réseaux ---------- */

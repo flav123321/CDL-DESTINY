@@ -139,6 +139,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .crest.sm text,.crest.sm path[fill="#ffffff"]{display:none}
 .crest.md{width:34px;height:37px}
 .crest.lg{width:46px;height:50px}
+.crest.tap{cursor:pointer}
+.crest.tap:active{transform:scale(.92)}
+.bm .click{cursor:pointer}
 .crest.xl{width:70px;height:77px}
 .tag{display:inline-block;padding:2px 7px;font:600 12px/1.35 var(--body);background:var(--panel3);color:var(--dim);border:1px solid var(--line2);border-radius:3px}
 .tag.igl{background:#2f6fb3;border-color:#2f6fb3;color:#fff}
@@ -1415,6 +1418,7 @@ function nextDay(S) {
   // Circuit Challengers : une série par équipe chaque samedi, de janvier à juin.
   { const mo = Number(S.date.slice(5, 7)); if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S); }
   if (S.date.endsWith("-15") && S.sponsors.length < 3 && R() < .5) sponsorOffers(S, 2);
+  if (wd === 3) aiMercato(S);
   maybeEvent(S);
   if (S.money < -150000 && !S.warnedDebt) { S.warnedDebt = true; msg(S, { from: "Direction", subject: "Les finances inquiètent", kind: "board", body: "Le compte est très dans le rouge. Réduis la masse salariale ou trouve des sponsors, sinon le board interviendra." }); }
 }
@@ -2844,7 +2848,7 @@ function releaseCost(S, pid) { const p = S.players[pid]; return Math.round(p.sal
 function aiRefill(S, tid) {
   const t = S.teams[tid];
   while (t.roster.length < 4) {
-    const fa = Object.values(S.players).filter(p => !p.teamId && !p.retired).sort((a, b) => roleNote(b) - roleNote(a));
+    const fa = Object.values(S.players).filter(p => !p.teamId && !p.retired && p.id !== S.me).sort((a, b) => roleNote(b) - roleNote(a));
     const p = fa[0] || makePlayer({ name: uniqueName(S), base: rnd(9, 12), nat: pick(NATS) });
     if (!S.players[p.id]) S.players[p.id] = p;
     p.teamId = tid; t.roster.push(p.id); p.until = S.season + 1; p.salary = salaryAsk(p);
@@ -2858,6 +2862,144 @@ function search(S, f) {
     .filter(p => !f.maxAge || p.age <= f.maxAge)
     .filter(p => !f.q || p.name.toLowerCase().includes(f.q.toLowerCase()))
     .sort((a, b) => (f.sort === "pot" ? b.pot - a.pot : f.sort === "price" ? (buyout(S, a) + a.salary) - (buyout(S, b) + b.salary) : roleNote(b) - roleNote(a)));
+}
+
+/* ---------- Mercato des équipes IA pendant la saison ----------
+   Chaque mercredi de janvier à la fin des qualifs du Major IV (verrouillage des effectifs avant les Champs),
+   hors semaines de LAN. Une équipe bouge surtout si elle déçoit : moins bien classée que son niveau,
+   série de défaites, un titulaire qui coule. Les équipes qui gagnent ne touchent presque à rien. */
+const seasonStart = S => `${S.season - 1}-12-01`;
+function seasonRecord(S, tid) {
+  const o = { w: 0, l: 0, mw: 0, ml: 0, streak: 0, list: [] };
+  const from = seasonStart(S);
+  for (const r of S.results) {
+    if (r.date < from || r.kind === "chal" || (r.a !== tid && r.b !== tid)) continue;
+    const me = r.a === tid ? 0 : 1, won = r.winner === tid;
+    o.list.push(won); if (won) o.w++; else o.l++;
+    o.mw += r.wins[me]; o.ml += r.wins[1 - me];
+  }
+  for (const r of ((S.chal && S.chal.season === S.season && S.chal.results) || []).slice().reverse()) {
+    if (r.a !== tid && r.b !== tid) continue;
+    const me = r.a === tid ? 0 : 1, won = r.winner === tid;
+    o.list.push(won); if (won) o.w++; else o.l++;
+    o.mw += r.wins[me]; o.ml += r.wins[1 - me];
+  }
+  for (let i = o.list.length - 1; i >= 0; i--) { const v = o.list[i] ? 1 : -1; if (!o.streak || Math.sign(o.streak) === v) o.streak += v; else break; }
+  return o;
+}
+// Résumé d'une équipe pour sa fiche : classement réel, classement attendu (niveau), bilan.
+function teamSummary(S, tid) {
+  const t = S.teams[tid]; if (!t) return null;
+  const rec = seasonRecord(S, tid);
+  const ids = t.div === "CDL" ? S.order : chalTeams(S);
+  const pct = id => { const r = seasonRecord(S, id); return r.w + r.l ? r.w / (r.w + r.l) : .5; };
+  let rank = null, exp = null;
+  if (ids.includes(tid)) {
+    exp = ids.slice().sort((a, b) => teamNote(S, b) - teamNote(S, a)).indexOf(tid) + 1;
+    rank = t.div === "CDL" ? pointsTable(S).findIndex(x => x.id === tid) + 1 : chalTable(S).findIndex(x => x.id === tid) + 1;
+    if (t.div === "CDL" && !Object.values(S.points || {}).some(v => v)) rank = ids.slice().sort((a, b) => pct(b) - pct(a) || teamNote(S, b) - teamNote(S, a)).indexOf(tid) + 1;
+  }
+  return Object.assign({ rank, exp, of: ids.length, pts: (S.points || {})[tid] || 0 }, rec);
+}
+// Moyenne des notes de match récentes d'un joueur (5 dernières séries).
+function recentRating(p) { const h = (p.hist || []).slice(-5); return h.length ? h.reduce((s, x) => s + x.r, 0) / h.length : 6.3; }
+function mercatoOpen(S) {
+  if (S.phase !== "season") return false;
+  const mo = Number(S.date.slice(5, 7)), md = S.date.slice(5);
+  if (mo < 1 || mo > 6 || md > "06-11") return false;
+  // Pas de mouvement la semaine d'une LAN.
+  return !S.calendar.some(e => e.type !== "qual" && e.date >= S.date && daysBetween(S.date, e.date) <= 4);
+}
+// Équipes que l'IA ne doit jamais toucher : l'équipe du manager et ses académies, le mix des Opens.
+function lockedTeam(S, tid) { return !tid || tid === S.userTeam || tid === "MIX" || userAcademies(S).some(a => a.id === tid); }
+function mercatoPressure(S, tid) {
+  const t = S.teams[tid], sm = teamSummary(S, tid);
+  const n = sm.w + sm.l;
+  let p = t.div === "CDL" ? .025 : .02;
+  if (n >= 3) {
+    const gap = (sm.rank || 0) - (sm.exp || 0);             // positif : moins bien classée que son niveau
+    p += Math.max(0, gap) * .03;
+    if (sm.w / n < .35) p += .1;
+  }
+  if (sm.streak <= -3) p += .12;
+  if (sm.streak >= 3) p *= .3;                               // on ne change pas une équipe qui gagne
+  return { p: clamp(p, 0, .5), sm };
+}
+function mercatoCandidates(S, buyer, role) {
+  const out = [];
+  for (const c of Object.values(S.players)) {
+    if (c.retired || c.id === S.me || c.loan || c.teamId === buyer.id || c.moved === S.season) continue; // pas deux transferts dans la même saison
+    const from = c.teamId ? S.teams[c.teamId] : null;
+    if (from && lockedTeam(S, from.id)) continue;
+    if (from && from.div === "CDL" && from.roster.indexOf(c.id) < 4) continue;          // pas de titulaire d'une autre équipe CDL
+    if (from && from.div === "CDL" && buyer.div !== "CDL") continue;
+    if (from && (from.div === "CH" || from.div === "AC") && buyer.div !== "CDL" && from.parent !== buyer.id) continue; // les Challengers recrutent chez les agents libres
+    const promo = from && from.parent === buyer.id;                                      // montée d'un jeune de son académie
+    const fee = !from || promo ? 0 : buyout(S, c);
+    out.push({ c, from, fee, promo, score: roleNote(c, role) + (recentRating(c) - 6.3) * .25 + (c.age <= 21 ? Math.max(0, c.pot - roleNote(c)) * .08 : 0) + (promo ? .3 : 0) });
+  }
+  return out;
+}
+function aiMercato(S) {
+  if (!mercatoOpen(S)) return [];
+  S.transfers = S.transfers || [];
+  const done = [];
+  const ids = shuffle(S.order.concat(S.chOrder || []).filter(id => S.teams[id] && !lockedTeam(S, id)));
+  for (const tid of ids) {
+    if (done.length >= 1) break;                                                        // un mouvement au plus par semaine dans toute la ligue
+    const t = S.teams[tid];
+    if (t.lastMove && daysBetween(t.lastMove, S.date) < 42) continue;                  // une équipe ne bouge pas toutes les semaines
+    const st = starters(S, tid); if (st.length < 4) continue;
+    const { p: chance, sm } = mercatoPressure(S, tid);
+    if (R() >= chance) continue;
+    // Le titulaire le plus faible du moment : niveau, matchs récents, moral.
+    const weakScore = p => roleNote(p) + (recentRating(p) - 6.3) * .5 + (p.morale - 60) * .01 + (p.igl ? .5 : 0);
+    const out = st.slice().sort((a, b) => weakScore(a) - weakScore(b))[0];
+    const struggling = chance >= .1;
+    const need = weakScore(out) + (struggling ? .45 : 1);
+    const budget = Math.max(0, t.cash || 0);
+    const cands = mercatoCandidates(S, t, out.role).filter(x => x.score >= need && x.fee + salaryAsk(x.c) * .5 <= budget + (t.div === "CDL" ? 0 : 60000));
+    if (!cands.length) continue;
+    const best = cands.sort((a, b) => (b.score - b.fee / 1.5e6) - (a.score - a.fee / 1.5e6))[0];
+    done.push(doTransfer(S, t, best, out, sm));
+  }
+  return done;
+}
+function doTransfer(S, t, best, out, sm) {
+  const c = best.c, from = best.from, fee = best.fee;
+  if (fee) { t.cash = (t.cash || 0) - fee; if (from) from.cash = (from.cash || 0) + fee; }
+  removeFromTeam(S, c);
+  c.teamId = t.id; c.salary = salaryAsk(c); c.until = S.season + ri(0, 2); c.role = out.role; c.listed = false; c.moved = S.season;
+  c.morale = clamp(c.morale + 10, 5, 100);
+  const idx = t.roster.indexOf(out.id);
+  t.roster.splice(idx, 0, c.id);                                                        // le nouveau prend sa place dans le 4 de départ
+  // L'ancien titulaire passe remplaçant ; s'il y a déjà trop de monde, quelqu'un est libéré.
+  let freed = null;
+  if (t.roster.length > 5) {
+    const bench = t.roster.slice(4).map(id => S.players[id]).filter(p => p && p.id !== S.me);
+    freed = bench.sort((a, b) => roleNote(a) - roleNote(b))[0] || null;
+    if (freed) { removeFromTeam(S, freed); freed.until = 0; freed.salary = salaryAsk(freed); freed.igl = false; }
+  }
+  out.morale = clamp(out.morale - 15, 5, 100);
+  if (out.igl || c.igl) setIgl(S, t.id);
+  t.chem = clamp(t.chem - 6, 10, 100);                                                   // il faut le temps de s'intégrer
+  if (t.fam) for (const m of ["HP", "SND", "HJK"]) t.fam[m] = clamp((t.fam[m] || .8) - .05, .35, 1);
+  t.lastMove = S.date;
+  if (from && from.roster.length < 4) aiRefill(S, from.id);
+  const why = sm.streak <= -3 ? `après ${-sm.streak} défaites de suite` : sm.rank && sm.exp && sm.rank - sm.exp >= 3 ? `pour relancer une saison décevante (${sm.rank}e)` : sm.w + sm.l >= 3 && sm.w / (sm.w + sm.l) < .35 ? `après un début de saison raté (${sm.w}-${sm.l})` : "pour se renforcer";
+  const origin = !from ? "agent libre" : best.promo ? `promu de ${from.name}` : `en provenance de ${from.name}`;
+  const outTxt = freed && freed.id === out.id ? `${out.name} est libéré` : `${out.name} passe remplaçant`;
+  const rec = { date: S.date, season: S.season, pid: c.id, name: c.name, from: from ? from.id : null, to: t.id, fee, promo: !!best.promo, out: out.id, outName: out.name, freed: freed ? freed.id : null, freedName: freed ? freed.name : null, why };
+  S.transfers.unshift(rec); if (S.transfers.length > 150) S.transfers.length = 150;
+  addNews(S, `Mercato : ${t.name} recrute ${c.name} (${origin}${fee ? `, ${fmtMoney(fee)}` : ""}) ${why}. ${outTxt}${freed && freed.id !== out.id ? `, ${freed.name} est libéré` : ""}.`);
+  // Carrière joueur : on te prévient si ça touche ton équipe.
+  if (S.mode === "player" && S.car) {
+    const myT = followTid(S);
+    addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: `OFFICIEL : ${c.name} rejoint ${t.name} (${origin}). ${outTxt}.` });
+    if (myT === t.id) msg(S, { from: coachName(S, t.id), subject: `Recrue : ${c.name}`, kind: "team", body: `On recrute ${c.name} (${ROLES[c.role].long}, note ${note(c)}) ${why}. ${out.id === S.me ? "Il prend ta place dans le 4 de départ : à toi de la récupérer en scrims." : `${out.name} passe remplaçant.`}` });
+    else if (from && myT === from.id) msg(S, { from: coachName(S, from.id), subject: `${c.name} nous quitte`, kind: "team", quiet: true, body: `${c.name} part chez ${t.name}. ${from.roster.length < 5 ? "Il va falloir le remplacer." : ""}`.trim() });
+  }
+  return rec;
 }
 
 /* ---------- Effectif ---------- */
@@ -2944,7 +3086,7 @@ function nextSeason(S) {
     if (userAcademies(S).some(a => a.id === id) && fresh.length) msg(S, { from: ac.name, subject: "Nouveaux talents à l'académie", kind: "staff", body: `${fresh.map(p => `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)})`).join(", ")} rejoin${fresh.length > 1 ? "gnent" : "t"} ${ac.name}.` });
   }
   for (const id of S.order.concat(S.chOrder)) if (id !== S.userTeam) aiRefill(S, id);
-  for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; }
+  for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; S.teams[id].cash = Math.max(S.teams[id].cash || 0, 800000); S.teams[id].lastMove = null; }
   ensureAll(S);
   S.date = `${S.season - 1}-12-05`;
   S.phase = "season"; S.champion = null; S.titles = S.titles || []; S.fans0 = S.fans;
@@ -3452,6 +3594,7 @@ function careerDay(S) {
     if (wd === 0) money(S, cash * 7, "Gains", "Stream : abonnements et dons");
   }
   if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S);
+  if (wd === 3) aiMercato(S);
   if (wd === 0 && (!t || t.div !== "CDL") && !cdlDay) careerOpen(S);
   if (wd === 1) {
     if (me.teamId && me.salary) money(S, Math.round(me.salary / 52), "Salaires", "Ton salaire");
@@ -3761,6 +3904,7 @@ function flag(code) { if (!code || code.length !== 2) return ""; return String.f
 const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
+  aiMercato, teamSummary, seasonRecord, seasonStart, mercatoOpen, recentRating,
   setData, newGame, newCareer, PSEUDOS, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
   nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign, intelOf,
@@ -4078,7 +4222,7 @@ function shrinkImage(file, size, square) {
     im.src = url;
   });
 }
-const crest = (id, cls) => crestOf(T(id), cls);
+const crest = (id, cls) => { const h = crestOf(T(id), cls); return S && S.teams && S.teams[id] && id !== "MIX" ? h.replace(/^<span class="crest/, `<span data-act="openTeam" data-id="${esc(id)}" role="button" class="crest tap`) : h; };
 // Couleurs du club en variables globales : barre du haut, onglets, sélections, centre de match.
 function applyTeamColors() {
   const st = document.documentElement.style;
@@ -4517,7 +4661,7 @@ function chalPanel() {
   const res = (S.chal && S.chal.season === S.season ? S.chal.results : []).filter(r => !ac || ui.chalAll || mine(r.a) || mine(r.b)).slice(0, 14);
   return `<div class="grid g2" style="margin-top:14px;align-items:start">
     <div class="panel"><div class="ph"><h3>Classement Challengers</h3></div><div class="tw" style="border:0"><table><thead><tr><th class="num">#</th><th>Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${mine(r.id) ? "me" : ""}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="click ${mine(r.id) ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td><span class="row" style="gap:6px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b>${T(r.id).div === "AC" ? ' <span class="tag">Académie</span>' : ""}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:12.5px;padding:8px 14px 12px">Une série par équipe chaque samedi, de janvier à juin.</p></div>
     <div class="panel"><div class="ph"><h3>Résultats</h3>${ac ? `<button class="btn sm right" data-act="chalAll">${ui.chalAll ? "Seulement mon académie" : "Tous les matchs"}</button>` : ""}</div><div>
       ${res.length ? res.map(r => `<div class="chres"><span class="dim mono">${esc(E.fmtDate(r.date))}</span><span class="row" style="gap:6px">${crest(r.a, "sm")}<b class="${r.winner === r.a ? "" : "dim"}">${esc(T(r.a).tag)}</b></span><b class="mono">${r.wins.join("-")}</b><span class="row" style="gap:6px"><b class="${r.winner === r.b ? "" : "dim"}">${esc(T(r.b).tag)}</b>${crest(r.b, "sm")}</span><small class="dim">${r.top.map(x => `${esc((P(x.pid) || {}).name || "?")} ${x.k}/${x.d}`).join(", ")}</small></div>`).join("") : '<div class="empty">Pas encore de match Challengers cette saison.</div>'}
@@ -4722,23 +4866,92 @@ function counterOf(key, plan) {
   return E.PLANS.SND_DEF[{ rush: "stack", defaut: "etale", lent: "etale", split: "etale" }[plan]].label;
 }
 
+/* ---------- Fiche d'équipe (s'ouvre en touchant un écusson ou une ligne de classement) ---------- */
+function mercatoLine(x, tid) {
+  const to = T(x.to), from = x.from && T(x.from);
+  const inn = !tid || x.to === tid;
+  const who = `<button class="linkb" data-act="openPlayer" data-id="${x.pid}"><b>${esc(x.name)}</b></button>`;
+  const fee = x.fee ? M(x.fee) : x.promo ? "promu" : "libre";
+  const text = !tid
+    ? `${crest(x.to, "sm")} <b>${esc(to.name)}</b> recrute ${who} <span class="dim">(${from ? `${x.promo ? "de son académie " : "de "}${esc(from.name)}, ${fee}` : "agent libre"})</span>`
+    : inn ? `<span class="tag good">Arrivée</span> ${who} <span class="dim">${from ? `de ${esc(from.name)} · ${fee}` : "agent libre"}</span>`
+      : `<span class="tag bad">Départ</span> ${who} <span class="dim">vers ${esc(to.name)} · ${fee}</span>`;
+  const after = inn ? `<small class="dim">${esc(x.why)}. ${esc(x.outName)} ${x.freed === x.out ? "est libéré" : "passe remplaçant"}${x.freedName && x.freed !== x.out ? `, ${esc(x.freedName)} est libéré` : ""}.</small>` : "";
+  return `<div class="newsl"><span class="mono dim">${esc(E.fmtDate(x.date))}</span><span>${text}${after ? `<br>${after}` : ""}</span></div>`;
+}
+function teamResults(tid) {
+  const from = E.seasonStart(S), out = [];
+  S.results.forEach((r, i) => { if (r.date >= from && r.kind !== "chal" && (r.a === tid || r.b === tid)) out.push({ r, i }); });
+  const ch = (S.chal && S.chal.season === S.season && S.chal.results) || [];
+  for (const r of ch) if (r.a === tid || r.b === tid) { const j = S.results.findIndex(x => x.kind === "chal" && x.date === r.date && x.a === r.a && x.b === r.b); out.push({ r, i: j >= 0 ? j : null, chal: true }); }
+  return out.sort((x, y) => (x.r.date < y.r.date ? 1 : -1));
+}
+function vTeamSheet(tid) {
+  const t = T(tid); if (!t) return "";
+  const sm = E.teamSummary(S, tid), tab = ui.tsTab || "eff";
+  const ps = t.roster.map(P).filter(Boolean);
+  const streak = sm.streak > 1 ? `${sm.streak} victoires de suite` : sm.streak < -1 ? `${-sm.streak} défaites de suite` : sm.w + sm.l ? (sm.streak > 0 ? "Vient de gagner" : "Vient de perdre") : "Pas encore joué";
+  const parent = t.parent && T(t.parent);
+  const acs = (t.academies || []).map(T).filter(Boolean);
+  let body = "";
+  if (tab === "eff") {
+    const row = (p, i) => { const avg = p.ss.series ? p.ss.rating / p.ss.series : null; return `<tr class="click" data-act="openPlayer" data-id="${p.id}"><td class="sticky"><span class="row" style="gap:6px">${face(p, "xs")}${fl(p.nat)}<b>${esc(p.name)}</b>${p.igl ? ' <span class="tag igl">IGL</span>' : ""}${p.id === S.me ? ' <span class="tag good">Toi</span>' : ""}${p.moved === S.season && p.teamId === tid && (S.transfers || []).some(x => x.pid === p.id && x.to === tid) ? ' <span class="tag good">Recrue</span>' : ""}</span></td><td>${E.ROLES[p.role].label}</td><td class="num">${p.age}</td><td class="c">${noteB(E.note(p))}</td><td>${lvl(formTxt(p.form))}</td><td class="num">${p.ss.series}</td><td class="num">${kd(p.ss.k, p.ss.d)}</td><td class="c">${avg ? rateB(avg) : "-"}</td><td class="num">${p.until || "-"}</td></tr>`; };
+    const head = `<thead><tr><th class="sticky">Joueur</th><th>Rôle</th><th class="num">Âge</th><th class="c">Note</th><th>Forme</th><th class="num">Séries</th><th class="num">K/D</th><th class="c">Note moy.</th><th class="num">Contrat</th></tr></thead>`;
+    body = `<div class="lab">Titulaires</div><div class="tw"><table>${head}<tbody>${ps.slice(0, 4).map(row).join("")}</tbody></table></div>
+      ${ps.length > 4 ? `<div class="lab">Remplaçants</div><div class="tw"><table>${head}<tbody>${ps.slice(4).map(row).join("")}</tbody></table></div>` : ""}
+      ${acs.length ? `<div class="lab">Académie</div><div class="chips">${acs.map(a => `<button class="chip" data-act="openTeam" data-id="${a.id}">${crest(a.id, "sm")} ${esc(a.name)}</button>`).join("")}</div>` : ""}
+      ${parent ? `<div class="lab">Équipe mère</div><div class="chips"><button class="chip" data-act="openTeam" data-id="${parent.id}">${crest(parent.id, "sm")} ${esc(parent.name)}</button></div>` : ""}`;
+  } else if (tab === "res") {
+    const rs = teamResults(tid);
+    body = `<div class="panel"><div>${rs.map(({ r, i, chal }) => { const me = r.a === tid ? 0 : 1, opp = me ? r.a : r.b, w = r.winner === tid, sc = me ? r.wins.slice().reverse() : r.wins; const inner = `<i class="${w ? "w" : "l"}">${w ? "V" : "D"}</i>${crest(opp, "sm")}<span class="grow"><b>${esc(T(opp).name)}</b><small>${esc(chal ? "Challengers" : r.label)} · ${esc(E.fmtDate(r.date))}</small></span><b class="mono ${w ? "win" : "loss"}">${sc.join("-")}</b>`; return i != null ? `<button class="resl" data-act="openSeries" data-i="${i}">${inner}</button>` : `<div class="resl" style="cursor:default">${inner}</div>`; }).join("") || '<div class="empty">Aucun match cette saison.</div>'}</div></div>`;
+  } else {
+    const tr = (S.transfers || []).filter(x => x.season === S.season && (x.to === tid || x.from === tid));
+    body = `<div class="panel"><div>${tr.map(x => mercatoLine(x, tid)).join("") || '<div class="empty">Aucun mouvement cette saison.</div>'}</div></div>
+      <p class="dim" style="font-size:13px">Les équipes recrutent pendant la saison quand les résultats ne suivent pas, jusqu'à la fin des qualifs du Major IV.</p>`;
+  }
+  const rankTxt = sm.rank ? `${sm.rank}<small class="dim"> / ${sm.of}</small>` : "-";
+  const expTxt = sm.rank && sm.exp ? (sm.rank - sm.exp >= 2 ? `<small class="loss">sous son niveau (${sm.exp}e attendu)</small>` : sm.exp - sm.rank >= 2 ? `<small class="win">au-dessus de son niveau (${sm.exp}e attendu)</small>` : `<small class="dim">à son niveau</small>`) : "";
+  return `<div class="overlay" data-act="closeSheet" data-self="1"><div class="sheet" role="dialog" aria-label="${esc(t.name)}">
+    <div class="sh"><button class="close" data-act="closeSheet" aria-label="Fermer">×</button>${crest(tid, "sm")}<b style="font:800 20px/1 var(--display)">${esc(t.name)}</b><span class="right dim">${esc(E.divLabel(t.div))}</span></div>
+    <div class="sb grid" style="gap:14px">
+      <div class="phero" style="--c:${esc(t.color)}">
+        ${crest(tid, "lg")}
+        <div class="grow"><h2 style="font-size:30px">${esc(t.name)}</h2>
+          <div class="row wrap" style="margin-top:6px;gap:6px"><span class="tag">${esc(t.tag)}</span><span class="tag">${esc(E.divLabel(t.div))}</span>${tid === FT() ? `<span class="tag good">${isP() ? "Ton équipe" : "Ton club"}</span>` : ""}</div>
+          <div class="pfacts"><div><span class="lab">Classement</span><b>${rankTxt}</b>${expTxt}</div><div><span class="lab">Note d'équipe</span><b>${E.teamNote(S, tid).toFixed(1)}</b></div><div><span class="lab">Cohésion</span><b>${Math.round(t.chem)}</b></div><div><span class="lab">Forme</span><b>${formDots(tid, 5)}</b></div></div>
+        </div></div>
+      <div class="statt">${[["Séries", sm.w + sm.l], ["Victoires", sm.w], ["Défaites", sm.l], ["Maps", `${sm.mw}-${sm.ml}`], [t.div === "CDL" ? "Points CDL" : "Série", t.div === "CDL" ? sm.pts : (sm.streak > 0 ? "V" : sm.streak < 0 ? "D" : "") + (Math.abs(sm.streak) || "-")], ["En ce moment", `<small style="font-size:13px">${streak}</small>`]].map(([l, v]) => `<div><span class="lab">${l}</span><b>${v}</b></div>`).join("")}</div>
+      <div class="chips">${[["eff", "Effectif"], ["res", "Résultats"], ["mer", "Transferts"]].map(([k, l]) => `<button class="chip" data-act="tsTab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
+      ${body}
+    </div></div></div>`;
+}
+function vMercato() {
+  const tr = (S.transfers || []).filter(x => x.season === S.season);
+  const open = E.mercatoOpen(S);
+  return `<div class="panel"><div class="ph"><h3>Transferts de la saison ${S.season}</h3><span class="right ${open ? "win" : "dim"}">${open ? "Mercato ouvert" : S.date.slice(5) > "06-11" || S.phase !== "season" ? "Effectifs verrouillés" : "Fermé cette semaine (LAN)"}</span></div>
+    <div>${tr.map(x => mercatoLine(x)).join("") || '<div class="empty">Aucun transfert pour l\'instant. Les équipes qui perdent bougent les premières, à partir de janvier.</div>'}</div></div>
+    <p class="dim" style="font-size:13px;margin-top:6px">Touche un écusson pour ouvrir la fiche d'une équipe.</p>`;
+}
+
 /* ---------- Compétitions ---------- */
 function vComp() {
   const tab = ui.tab.comp || "pts";
-  const tabs = [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"]];
+  const tabs = [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["mer", "Transferts"]];
   let body = "";
   if (tab === "pts") {
     const tb = E.pointsTable(S);
     body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">Points CDL</th><th>Forme</th>${E.SEASON_DATES.majors.map(m => `<th class="num">${m.name.replace("Major ", "M")}</th>`).join("")}<th class="c">Note</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""} ${i === 7 ? "cut" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="click ${r.id === FT() ? "me" : ""} ${i === 7 ? "cut" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">Les 8 premiers au classement des points CDL jouent les Champs. Colonnes M1 à M4 : place à chaque Major.</p>`;
   } else if (tab === "qual") {
     const q = E.qualTable(S);
-    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
+    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="click ${r.id === FT() ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
   } else if (tab === "bracket") {
     const B = S.bracket;
     if (!B) body = `<div class="panel"><div class="empty">Pas de phase finale en cours. Elle s'ouvre après la 5e journée de qualifs.</div></div>`;
-    else body = `<div class="lab" style="margin-bottom:10px">${esc(B.name)}</div><div class="bracket">${["Quarts", "Demies", "Finale"].map((nm, st) => `<div><div class="lab" style="margin-bottom:6px">${nm}</div>${(B.rounds[st] || []).map((pr, i) => { const res = (B.results[st] || [])[i]; return `<div class="bm">${pr.map(id => `<div class="${res ? (res.winner === id ? "w" : "l") : ""}">${crest(id, "sm")}<span class="grow">${esc(T(id).tag)}</span></div>`).join("")}</div>`; }).join("") || '<div class="dim">À venir</div>'}</div>`).join("")}</div>`;
+    else body = `<div class="lab" style="margin-bottom:10px">${esc(B.name)}</div><div class="bracket">${["Quarts", "Demies", "Finale"].map((nm, st) => `<div><div class="lab" style="margin-bottom:6px">${nm}</div>${(B.rounds[st] || []).map((pr, i) => { const res = (B.results[st] || [])[i]; return `<div class="bm">${pr.map(id => `<div class="click ${res ? (res.winner === id ? "w" : "l") : ""}" data-act="openTeam" data-id="${id}">${crest(id, "sm")}<span class="grow">${esc(T(id).tag)}</span></div>`).join("")}</div>`; }).join("") || '<div class="dim">À venir</div>'}</div>`).join("")}</div>`;
+  } else if (tab === "mer") {
+    body = vMercato();
   } else {
     const rs = S.results.map((r, i) => ({ r, i })).filter(x => x.r.a === FT() || x.r.b === FT() || ui.allRes).reverse().slice(0, 60);
     body = `<div class="row" style="margin-bottom:8px"><button class="chip" data-act="allRes" aria-pressed="${!!ui.allRes}">Tous les matchs</button></div>
@@ -4981,7 +5194,10 @@ function renderOverlay() {
   else if (ui.sheet && ui.sheet.kind === "series") ov.innerHTML = vSeriesSheet(ui.sheet.i);
   else if (ui.sheet && ui.sheet.kind === "scrim") ov.innerHTML = vScrimSheet(ui.sheet.i);
   else if (ui.sheet && ui.sheet.kind === "pm") ov.innerHTML = vPostMatch(ui.sheet.i);
+  else if (ui.sheet && ui.sheet.kind === "team") ov.innerHTML = vTeamSheet(ui.sheet.id);
   else ov.innerHTML = "";
+  // Retour à la fiche d'équipe quand on en a ouvert un joueur ou un match.
+  if (ui.back && ui.sheet && ui.sheet.kind !== "team") { const sh = ov.querySelector(".sh"); if (sh) sh.insertAdjacentHTML("beforeend", `<button class="btn sm" data-act="sheetBack" style="order:-1">← ${esc(T(ui.back.id) ? T(ui.back.id).tag : "Retour")}</button>`); }
   if (ui.help) ov.innerHTML += vHelp();
   hideTip();
 }
@@ -5041,8 +5257,13 @@ const ACT = {
   answer(d) { const res = E.answer(S, d.m, d.o); save(); render(); if (res) toast(res); },
   tab(d) { ui.tab[d.g] = d.v; render(); },
   sort(d) { if (ui.sort.k === d.k) ui.sort.dir *= -1; else ui.sort = { k: d.k, dir: d.k === "name" || d.k === "age" ? 1 : -1 }; render(); },
-  openPlayer(d) { ui.offer = null; openSheet({ kind: "player", id: d.id }); },
-  closeSheet(d, el, ev) { if (d.self && ev.target !== el) return; ui.sheet = null; renderOverlay(); },
+  openPlayer(d) { ui.offer = null; ui.back = ui.sheet && ui.sheet.kind === "team" ? ui.sheet : ui.sheet ? ui.back : null; openSheet({ kind: "player", id: d.id }); },
+  openTeam(d, el, ev) {
+    // Pendant un match en direct, l'écusson laisse passer le clic au bouton qui le contient.
+    if (!S || !T(d.id) || ui.series) { const up = el && el.parentElement && el.parentElement.closest("[data-act]"); if (up && up.dataset.act !== "openTeam") { const fn = ACT[up.dataset.act] || (window.LIVE && window.LIVE[up.dataset.act]); if (fn) fn(up.dataset, up, ev); } return; } ui.back = null; if (!ui.sheet || ui.sheet.kind !== "team" || ui.sheet.id !== d.id) ui.tsTab = "eff"; openSheet({ kind: "team", id: d.id }); const sb = document.querySelector("#ov .sheet"); if (sb) sb.scrollTop = 0; },
+  tsTab(d) { ui.tsTab = d.v; renderOverlay(); },
+  sheetBack() { const b = ui.back; ui.back = null; if (b) openSheet(b); },
+  closeSheet(d, el, ev) { if (d.self && ev.target !== el) return; ui.sheet = null; ui.back = null; renderOverlay(); },
   swapMode() { ui.swap = !ui.swap; ui.sel = null; render(); },
   pickRow(d) {
     if (!ui.sel) { ui.sel = d.id; render(); return; }
@@ -5074,7 +5295,7 @@ const ACT = {
   presetDel(d) { E.deletePreset(S, d.id); save(); render(); },
   applyCounter(d) { const sr = E.scoutSet(S, d.opp); if (!sr) return; const cs = E.counterSet(d.mode, sr[d.mode]).set; for (const k of ["agr", "tempo", "util", "spread"]) E.setSetting(S, d.mode, k, cs[k]); if (d.mode === "HP" && cs.setup != null) E.setSetting(S, "HP", "setup", cs.setup); save(); toast(`Contre appliqué en ${MODE_LAB[d.mode]}.`); render(); },
   allRes() { ui.allRes = !ui.allRes; render(); },
-  openSeries(d) { openSheet({ kind: "series", i: Number(d.i) }); },
+  openSeries(d) { ui.back = ui.sheet && ui.sheet.kind === "team" ? ui.sheet : null; openSheet({ kind: "series", i: Number(d.i) }); },
   openScrim(d) { openSheet({ kind: "scrim", i: Number(d.i) }); },
   mk(d) { ui.mk[d.g] = d.v; render(); },
   campaign() { const g = E.marketingCampaign(S); save(); render(); toast(g ? `+${g.toLocaleString("fr-FR")} fans.` : "Pas assez d'argent."); },
@@ -5991,14 +6212,14 @@ function vTeamP() {
 }
 function chalTableP() {
   const tb = E.chalTable(S), ft = FT();
-  return `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th><th class="c">Note</th></tr></thead><tbody>${tb.map((r, i) => `<tr class="${r.id === ft ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td><td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Maps</th><th class="c">Note</th></tr></thead><tbody>${tb.map((r, i) => `<tr class="click ${r.id === ft ? "me" : ""}" data-act="openTeam" data-id="${r.id}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.mw}-${r.ml}</td><td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function vCompP() {
   const tab = ui.tab.comp || "pts";
   if (tab === "chal") return `<div class="page-h"><h1>Compétitions</h1><span class="dim">Saison ${S.season}</span></div><div class="tabs">${compTabsP(tab)}</div>${chalTableP()}`;
   return vComp().replace(/<div class="tabs">[\s\S]*?<\/div>/, `<div class="tabs">${compTabsP(tab)}</div>`);
 }
-function compTabsP(tab) { return [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["chal", "Challengers"]].map(([k, l]) => `<button data-act="tab" data-g="comp" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join(""); }
+function compTabsP(tab) { return [["pts", "Classement CDL"], ["qual", "Qualifs du Major"], ["bracket", "Phase finale"], ["res", "Résultats"], ["chal", "Challengers"], ["mer", "Transferts"]].map(([k, l]) => `<button data-act="tab" data-g="comp" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join(""); }
 function vCalendarP() { return vCalendar(); }
 
 /* ---------- Réseaux ---------- */

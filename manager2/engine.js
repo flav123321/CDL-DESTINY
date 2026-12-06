@@ -708,6 +708,7 @@ function nextDay(S) {
   // Circuit Challengers : une série par équipe chaque samedi, de janvier à juin.
   { const mo = Number(S.date.slice(5, 7)); if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S); }
   if (S.date.endsWith("-15") && S.sponsors.length < 3 && R() < .5) sponsorOffers(S, 2);
+  if (wd === 3) aiMercato(S);
   maybeEvent(S);
   if (S.money < -150000 && !S.warnedDebt) { S.warnedDebt = true; msg(S, { from: "Direction", subject: "Les finances inquiètent", kind: "board", body: "Le compte est très dans le rouge. Réduis la masse salariale ou trouve des sponsors, sinon le board interviendra." }); }
 }
@@ -2137,7 +2138,7 @@ function releaseCost(S, pid) { const p = S.players[pid]; return Math.round(p.sal
 function aiRefill(S, tid) {
   const t = S.teams[tid];
   while (t.roster.length < 4) {
-    const fa = Object.values(S.players).filter(p => !p.teamId && !p.retired).sort((a, b) => roleNote(b) - roleNote(a));
+    const fa = Object.values(S.players).filter(p => !p.teamId && !p.retired && p.id !== S.me).sort((a, b) => roleNote(b) - roleNote(a));
     const p = fa[0] || makePlayer({ name: uniqueName(S), base: rnd(9, 12), nat: pick(NATS) });
     if (!S.players[p.id]) S.players[p.id] = p;
     p.teamId = tid; t.roster.push(p.id); p.until = S.season + 1; p.salary = salaryAsk(p);
@@ -2151,6 +2152,144 @@ function search(S, f) {
     .filter(p => !f.maxAge || p.age <= f.maxAge)
     .filter(p => !f.q || p.name.toLowerCase().includes(f.q.toLowerCase()))
     .sort((a, b) => (f.sort === "pot" ? b.pot - a.pot : f.sort === "price" ? (buyout(S, a) + a.salary) - (buyout(S, b) + b.salary) : roleNote(b) - roleNote(a)));
+}
+
+/* ---------- Mercato des équipes IA pendant la saison ----------
+   Chaque mercredi de janvier à la fin des qualifs du Major IV (verrouillage des effectifs avant les Champs),
+   hors semaines de LAN. Une équipe bouge surtout si elle déçoit : moins bien classée que son niveau,
+   série de défaites, un titulaire qui coule. Les équipes qui gagnent ne touchent presque à rien. */
+const seasonStart = S => `${S.season - 1}-12-01`;
+function seasonRecord(S, tid) {
+  const o = { w: 0, l: 0, mw: 0, ml: 0, streak: 0, list: [] };
+  const from = seasonStart(S);
+  for (const r of S.results) {
+    if (r.date < from || r.kind === "chal" || (r.a !== tid && r.b !== tid)) continue;
+    const me = r.a === tid ? 0 : 1, won = r.winner === tid;
+    o.list.push(won); if (won) o.w++; else o.l++;
+    o.mw += r.wins[me]; o.ml += r.wins[1 - me];
+  }
+  for (const r of ((S.chal && S.chal.season === S.season && S.chal.results) || []).slice().reverse()) {
+    if (r.a !== tid && r.b !== tid) continue;
+    const me = r.a === tid ? 0 : 1, won = r.winner === tid;
+    o.list.push(won); if (won) o.w++; else o.l++;
+    o.mw += r.wins[me]; o.ml += r.wins[1 - me];
+  }
+  for (let i = o.list.length - 1; i >= 0; i--) { const v = o.list[i] ? 1 : -1; if (!o.streak || Math.sign(o.streak) === v) o.streak += v; else break; }
+  return o;
+}
+// Résumé d'une équipe pour sa fiche : classement réel, classement attendu (niveau), bilan.
+function teamSummary(S, tid) {
+  const t = S.teams[tid]; if (!t) return null;
+  const rec = seasonRecord(S, tid);
+  const ids = t.div === "CDL" ? S.order : chalTeams(S);
+  const pct = id => { const r = seasonRecord(S, id); return r.w + r.l ? r.w / (r.w + r.l) : .5; };
+  let rank = null, exp = null;
+  if (ids.includes(tid)) {
+    exp = ids.slice().sort((a, b) => teamNote(S, b) - teamNote(S, a)).indexOf(tid) + 1;
+    rank = t.div === "CDL" ? pointsTable(S).findIndex(x => x.id === tid) + 1 : chalTable(S).findIndex(x => x.id === tid) + 1;
+    if (t.div === "CDL" && !Object.values(S.points || {}).some(v => v)) rank = ids.slice().sort((a, b) => pct(b) - pct(a) || teamNote(S, b) - teamNote(S, a)).indexOf(tid) + 1;
+  }
+  return Object.assign({ rank, exp, of: ids.length, pts: (S.points || {})[tid] || 0 }, rec);
+}
+// Moyenne des notes de match récentes d'un joueur (5 dernières séries).
+function recentRating(p) { const h = (p.hist || []).slice(-5); return h.length ? h.reduce((s, x) => s + x.r, 0) / h.length : 6.3; }
+function mercatoOpen(S) {
+  if (S.phase !== "season") return false;
+  const mo = Number(S.date.slice(5, 7)), md = S.date.slice(5);
+  if (mo < 1 || mo > 6 || md > "06-11") return false;
+  // Pas de mouvement la semaine d'une LAN.
+  return !S.calendar.some(e => e.type !== "qual" && e.date >= S.date && daysBetween(S.date, e.date) <= 4);
+}
+// Équipes que l'IA ne doit jamais toucher : l'équipe du manager et ses académies, le mix des Opens.
+function lockedTeam(S, tid) { return !tid || tid === S.userTeam || tid === "MIX" || userAcademies(S).some(a => a.id === tid); }
+function mercatoPressure(S, tid) {
+  const t = S.teams[tid], sm = teamSummary(S, tid);
+  const n = sm.w + sm.l;
+  let p = t.div === "CDL" ? .025 : .02;
+  if (n >= 3) {
+    const gap = (sm.rank || 0) - (sm.exp || 0);             // positif : moins bien classée que son niveau
+    p += Math.max(0, gap) * .03;
+    if (sm.w / n < .35) p += .1;
+  }
+  if (sm.streak <= -3) p += .12;
+  if (sm.streak >= 3) p *= .3;                               // on ne change pas une équipe qui gagne
+  return { p: clamp(p, 0, .5), sm };
+}
+function mercatoCandidates(S, buyer, role) {
+  const out = [];
+  for (const c of Object.values(S.players)) {
+    if (c.retired || c.id === S.me || c.loan || c.teamId === buyer.id || c.moved === S.season) continue; // pas deux transferts dans la même saison
+    const from = c.teamId ? S.teams[c.teamId] : null;
+    if (from && lockedTeam(S, from.id)) continue;
+    if (from && from.div === "CDL" && from.roster.indexOf(c.id) < 4) continue;          // pas de titulaire d'une autre équipe CDL
+    if (from && from.div === "CDL" && buyer.div !== "CDL") continue;
+    if (from && (from.div === "CH" || from.div === "AC") && buyer.div !== "CDL" && from.parent !== buyer.id) continue; // les Challengers recrutent chez les agents libres
+    const promo = from && from.parent === buyer.id;                                      // montée d'un jeune de son académie
+    const fee = !from || promo ? 0 : buyout(S, c);
+    out.push({ c, from, fee, promo, score: roleNote(c, role) + (recentRating(c) - 6.3) * .25 + (c.age <= 21 ? Math.max(0, c.pot - roleNote(c)) * .08 : 0) + (promo ? .3 : 0) });
+  }
+  return out;
+}
+function aiMercato(S) {
+  if (!mercatoOpen(S)) return [];
+  S.transfers = S.transfers || [];
+  const done = [];
+  const ids = shuffle(S.order.concat(S.chOrder || []).filter(id => S.teams[id] && !lockedTeam(S, id)));
+  for (const tid of ids) {
+    if (done.length >= 1) break;                                                        // un mouvement au plus par semaine dans toute la ligue
+    const t = S.teams[tid];
+    if (t.lastMove && daysBetween(t.lastMove, S.date) < 42) continue;                  // une équipe ne bouge pas toutes les semaines
+    const st = starters(S, tid); if (st.length < 4) continue;
+    const { p: chance, sm } = mercatoPressure(S, tid);
+    if (R() >= chance) continue;
+    // Le titulaire le plus faible du moment : niveau, matchs récents, moral.
+    const weakScore = p => roleNote(p) + (recentRating(p) - 6.3) * .5 + (p.morale - 60) * .01 + (p.igl ? .5 : 0);
+    const out = st.slice().sort((a, b) => weakScore(a) - weakScore(b))[0];
+    const struggling = chance >= .1;
+    const need = weakScore(out) + (struggling ? .45 : 1);
+    const budget = Math.max(0, t.cash || 0);
+    const cands = mercatoCandidates(S, t, out.role).filter(x => x.score >= need && x.fee + salaryAsk(x.c) * .5 <= budget + (t.div === "CDL" ? 0 : 60000));
+    if (!cands.length) continue;
+    const best = cands.sort((a, b) => (b.score - b.fee / 1.5e6) - (a.score - a.fee / 1.5e6))[0];
+    done.push(doTransfer(S, t, best, out, sm));
+  }
+  return done;
+}
+function doTransfer(S, t, best, out, sm) {
+  const c = best.c, from = best.from, fee = best.fee;
+  if (fee) { t.cash = (t.cash || 0) - fee; if (from) from.cash = (from.cash || 0) + fee; }
+  removeFromTeam(S, c);
+  c.teamId = t.id; c.salary = salaryAsk(c); c.until = S.season + ri(0, 2); c.role = out.role; c.listed = false; c.moved = S.season;
+  c.morale = clamp(c.morale + 10, 5, 100);
+  const idx = t.roster.indexOf(out.id);
+  t.roster.splice(idx, 0, c.id);                                                        // le nouveau prend sa place dans le 4 de départ
+  // L'ancien titulaire passe remplaçant ; s'il y a déjà trop de monde, quelqu'un est libéré.
+  let freed = null;
+  if (t.roster.length > 5) {
+    const bench = t.roster.slice(4).map(id => S.players[id]).filter(p => p && p.id !== S.me);
+    freed = bench.sort((a, b) => roleNote(a) - roleNote(b))[0] || null;
+    if (freed) { removeFromTeam(S, freed); freed.until = 0; freed.salary = salaryAsk(freed); freed.igl = false; }
+  }
+  out.morale = clamp(out.morale - 15, 5, 100);
+  if (out.igl || c.igl) setIgl(S, t.id);
+  t.chem = clamp(t.chem - 6, 10, 100);                                                   // il faut le temps de s'intégrer
+  if (t.fam) for (const m of ["HP", "SND", "HJK"]) t.fam[m] = clamp((t.fam[m] || .8) - .05, .35, 1);
+  t.lastMove = S.date;
+  if (from && from.roster.length < 4) aiRefill(S, from.id);
+  const why = sm.streak <= -3 ? `après ${-sm.streak} défaites de suite` : sm.rank && sm.exp && sm.rank - sm.exp >= 3 ? `pour relancer une saison décevante (${sm.rank}e)` : sm.w + sm.l >= 3 && sm.w / (sm.w + sm.l) < .35 ? `après un début de saison raté (${sm.w}-${sm.l})` : "pour se renforcer";
+  const origin = !from ? "agent libre" : best.promo ? `promu de ${from.name}` : `en provenance de ${from.name}`;
+  const outTxt = freed && freed.id === out.id ? `${out.name} est libéré` : `${out.name} passe remplaçant`;
+  const rec = { date: S.date, season: S.season, pid: c.id, name: c.name, from: from ? from.id : null, to: t.id, fee, promo: !!best.promo, out: out.id, outName: out.name, freed: freed ? freed.id : null, freedName: freed ? freed.name : null, why };
+  S.transfers.unshift(rec); if (S.transfers.length > 150) S.transfers.length = 150;
+  addNews(S, `Mercato : ${t.name} recrute ${c.name} (${origin}${fee ? `, ${fmtMoney(fee)}` : ""}) ${why}. ${outTxt}${freed && freed.id !== out.id ? `, ${freed.name} est libéré` : ""}.`);
+  // Carrière joueur : on te prévient si ça touche ton équipe.
+  if (S.mode === "player" && S.car) {
+    const myT = followTid(S);
+    addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: `OFFICIEL : ${c.name} rejoint ${t.name} (${origin}). ${outTxt}.` });
+    if (myT === t.id) msg(S, { from: coachName(S, t.id), subject: `Recrue : ${c.name}`, kind: "team", body: `On recrute ${c.name} (${ROLES[c.role].long}, note ${note(c)}) ${why}. ${out.id === S.me ? "Il prend ta place dans le 4 de départ : à toi de la récupérer en scrims." : `${out.name} passe remplaçant.`}` });
+    else if (from && myT === from.id) msg(S, { from: coachName(S, from.id), subject: `${c.name} nous quitte`, kind: "team", quiet: true, body: `${c.name} part chez ${t.name}. ${from.roster.length < 5 ? "Il va falloir le remplacer." : ""}`.trim() });
+  }
+  return rec;
 }
 
 /* ---------- Effectif ---------- */
@@ -2237,7 +2376,7 @@ function nextSeason(S) {
     if (userAcademies(S).some(a => a.id === id) && fresh.length) msg(S, { from: ac.name, subject: "Nouveaux talents à l'académie", kind: "staff", body: `${fresh.map(p => `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)})`).join(", ")} rejoin${fresh.length > 1 ? "gnent" : "t"} ${ac.name}.` });
   }
   for (const id of S.order.concat(S.chOrder)) if (id !== S.userTeam) aiRefill(S, id);
-  for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; }
+  for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; S.teams[id].cash = Math.max(S.teams[id].cash || 0, 800000); S.teams[id].lastMove = null; }
   ensureAll(S);
   S.date = `${S.season - 1}-12-05`;
   S.phase = "season"; S.champion = null; S.titles = S.titles || []; S.fans0 = S.fans;
@@ -2745,6 +2884,7 @@ function careerDay(S) {
     if (wd === 0) money(S, cash * 7, "Gains", "Stream : abonnements et dons");
   }
   if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S);
+  if (wd === 3) aiMercato(S);
   if (wd === 0 && (!t || t.div !== "CDL") && !cdlDay) careerOpen(S);
   if (wd === 1) {
     if (me.teamId && me.salary) money(S, Math.round(me.salary / 52), "Salaires", "Ton salaire");
@@ -3054,6 +3194,7 @@ function flag(code) { if (!code || code.length !== 2) return ""; return String.f
 const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
+  aiMercato, teamSummary, seasonRecord, seasonStart, mercatoOpen, recentRating,
   setData, newGame, newCareer, PSEUDOS, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
   nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign, intelOf,
