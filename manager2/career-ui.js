@@ -48,6 +48,10 @@ function vStartP() {
         <label class="grid" style="gap:6px"><span class="dim">Nationalité</span><select class="sel" id="pnat">${NAT_LIST.map(([c, l]) => `<option value="${c}" ${st.nat === c ? "selected" : ""}>${E.flag(c)} ${l}</option>`).join("")}</select></label>
         <div class="grid" style="gap:6px"><span class="dim">Âge</span><div class="chips">${[17, 18, 19, 20, 21].map(a => `<button class="chip" data-act="pStart" data-k="age" data-v="${a}" aria-pressed="${st.age === a}">${a} ans</button>`).join("")}</div></div>
       </div>
+      <div class="row wrap" style="gap:14px;align-items:center">
+        <span class="face lg">${st.photo ? `<img src="${st.photo}" alt="">` : face({ name: "", teamId: null }, "lg").replace(/^<span class="face lg">|<\/span>$/g, "")}</span>
+        <div class="grid" style="gap:6px"><span class="dim">Photo (facultatif)</span><div class="row wrap" style="gap:6px"><label class="btn">${st.photo ? "Changer la photo" : "Choisir une photo"}<input type="file" accept="image/*" data-pphoto="1" hidden></label>${st.photo ? '<button class="btn danger" data-act="pPhotoDel">Retirer</button>' : ""}</div><small class="dim">Elle reste sur cet appareil. Tu pourras la changer plus tard dans Ma carrière.</small></div>
+      </div>
       <div class="lab">2 · Ton rôle</div>
       <div class="tpick">${E.ROLE_KEYS.map(k => `<button class="tcard" data-act="pStart" data-k="role" data-v="${k}" aria-pressed="${st.role === k}" style="--c:var(--accent)"><span class="tag">${E.ROLES[k].label}</span><b>${esc(E.ROLES[k].long)}</b><span></span><small>${esc(E.ROLES[k].desc)}</small></button>`).join("")}</div>
       <div class="lab">3 · Deux points forts <span class="dim" style="text-transform:none;letter-spacing:0">(${st.str.length} sur 2)</span></div>
@@ -138,7 +142,7 @@ function vHomeP() {
   const ns = nextStep();
   const ss = me.ss, avg = ss.series ? ss.rating / ss.series : 0;
   return `<section class="banner" style="--c:${esc(t ? t.color : "#8a9db1")}">
-      <div class="bcrest">${face(me, "xl")}</div>
+      <div class="bcrest"><span style="position:relative;display:inline-block;line-height:0">${face(me, "xl")}<label class="pph-btn">Photo<input type="file" accept="image/*" data-img="player" data-id="${esc(pkey(me))}" hidden></label></span></div>
       <div class="grow"><div class="lab">${t ? `${esc(t.name)} · ${E.divLabel(t.div)}` : "Agent libre"} · ${E.ROLES[me.role].long}, ${me.age} ans</div><h1>${fl(me.nat)}${esc(me.name)}</h1>
         <div class="bstats">
           <div><span class="lab">Note</span><b style="color:${acol(n)}">${n.toFixed(1)}</b><small>sur 20</small></div>
@@ -306,7 +310,7 @@ function vCareer() {
   } else {
     body = `${careerTables()}`;
   }
-  return `<div class="page-h"><h1>Ma carrière</h1><span class="dim">${esc(me.name)}, ${me.age} ans · note ${n.toFixed(1)}</span><button class="btn sm right" data-act="openPlayer" data-id="${me.id}">Ma fiche complète</button></div>
+  return `<div class="page-h"><h1>Ma carrière</h1><span class="dim">${esc(me.name)}, ${me.age} ans · note ${n.toFixed(1)}</span><span class="right row" style="gap:6px"><label class="btn sm">${IMG.players[pkey(me)] ? "Changer ma photo" : "Ajouter ma photo"}<input type="file" accept="image/*" data-img="player" data-id="${esc(pkey(me))}" hidden></label><button class="btn sm" data-act="openPlayer" data-id="${me.id}">Ma fiche complète</button></span></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="car" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
 }
 function careerTables() {
@@ -446,6 +450,7 @@ Object.assign(ACT, {
     else st[d.k] = d.k === "age" ? Number(d.v) : d.v;
     render();
   },
+  pPhotoDel() { ui.start.p.photo = null; render(); },
   pRandName() { ui.start.p.name = E.PSEUDOS[Math.floor(Math.random() * E.PSEUDOS.length)]; render(); },
   pName(d) { ui.start.p.name = d.v; render(); },
   pIdeas() { ui.start.ideas = null; render(); },
@@ -453,6 +458,7 @@ Object.assign(ACT, {
     const st = ui.start.p; if (!st || st.name.trim().length < 2) return;
     if (loadSave() && !confirm("Commencer une carrière ? La partie en cours sera remplacée (pense à l'enregistrer dans un emplacement).")) return;
     S = E.newCareer(D, { name: st.name.trim(), nat: st.nat, role: st.role, age: st.age, strengths: st.str, trait: st.trait });
+    if (st.photo) { IMG.players[pkey(ME())] = st.photo; saveImg(); }
     save(); ui.view = "home"; ui.sheet = null; const m = S.inbox[S.inbox.length - 1]; ui.msg = m.id; m.read = true; nav("inbox");
   },
   pSpend(d) { const r = E.careerSpend(S, d.k); if (r) toast(r); save(); render(); },
@@ -466,4 +472,11 @@ Object.assign(ACT, {
   pReply(d) { const r = E.careerReply(S, d.id, d.o); save(); if (r) toast(r); render(); },
   pFeedAll() { ui.feedAll = !ui.feedAll; render(); },
   openPM(d) { openSheet({ kind: "pm", i: Number(d.i) }); },
+});
+
+// Photo choisie à la création du joueur : gardée en attendant que la carrière commence.
+document.addEventListener("change", e => {
+  const el = e.target; if (!el.dataset || !el.dataset.pphoto || !el.files || !el.files[0]) return;
+  shrinkImage(el.files[0], 180, true).then(url => { ui.start.p.photo = url; render(); }, () => toast("Image illisible. Essaie un fichier JPG ou PNG."));
+  el.value = "";
 });
