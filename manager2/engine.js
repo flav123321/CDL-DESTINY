@@ -114,6 +114,78 @@ const SND_MATRIX = {
 };
 const PLAN_BONUS = 3.2;
 
+/* ---------- Réglages tactiques personnalisés (0 à 4, 2 = équilibré) ---------- */
+const SETTINGS = {
+  agr: { label: "Agressivité", levels: ["Très prudents", "Prudents", "Équilibrés", "Agressifs", "Très agressifs"], desc: "Jusqu'où les joueurs avancent et vont chercher les duels." },
+  tempo: { label: "Rythme", levels: ["Très lent", "Lent", "Normal", "Rapide", "Très rapide"], desc: "Hardpoint : quand on part vers la zone suivante. S&D : quand l'attaque se lance." },
+  util: { label: "Grenades", levels: ["Très peu", "Peu", "Normal", "Beaucoup", "Énormément"], desc: "À quelle fréquence on lance des grenades avant d'entrer." },
+  spread: { label: "Placement", levels: ["Très groupés", "Groupés", "Normal", "Écartés", "Très écartés"], desc: "Groupés : on se trade facilement. Écartés : on couvre plus d'angles." },
+  setup: { label: "Tenue de zone", levels: ["Les 4 dans la zone", "3 dans la zone", "Mixte", "Autour de la zone", "Une ancre seule dedans"], desc: "Hardpoint : combien de joueurs restent dans la zone une fois prise.", modes: ["HP"] },
+  regroup: { label: "Casser une zone", levels: ["Chacun y va", "Dès 2 joueurs", "Dès 3 joueurs", "À 4", "On attend longtemps"], desc: "Hardpoint : combien de joueurs on attend avant d'attaquer une zone adverse.", modes: ["HP"] },
+  lurk: { label: "Lurker", levels: ["Aucun", "Rarement", "Parfois", "Souvent", "Toujours"], desc: "S&D attaque : un joueur part seul par l'autre côté pour prendre à revers.", modes: ["SND"] },
+  site: { label: "Site visé", levels: ["Toujours A", "Plutôt A", "Au feeling", "Plutôt B", "Toujours B"], desc: "S&D attaque : où l'équipe va poser la bombe.", modes: ["SND"] },
+  rotate: { label: "Rotation en défense", levels: ["Personne ne bouge", "Lente", "Normale", "Rapide", "Tout le monde fonce"], desc: "S&D défense : vitesse à laquelle on rejoint le site attaqué.", modes: ["SND"] },
+};
+const SET_KEYS = { HP: ["agr", "tempo", "util", "spread", "setup", "regroup"], SND: ["agr", "tempo", "util", "spread", "lurk", "site", "rotate"], HJK: ["agr", "tempo", "util", "spread"] };
+const INSTR_ROLES = {
+  auto: { label: "Selon son arme", desc: "SMG en entry ou flank, AR en ancre ou soutien." },
+  entry: { label: "Entry", desc: "Ouvre les duels, entre en premier.", attrs: ["move", "smg", "skill"] },
+  anchor: { label: "Ancre", desc: "Tient une position, ne lâche rien.", attrs: ["iq", "ar", "clutch"] },
+  lurk: { label: "Lurker", desc: "Seul sur les côtés, prend à revers.", attrs: ["crea", "move", "clutch"] },
+  support: { label: "Soutien", desc: "Couvre les autres, trade et lance les grenades.", attrs: ["util", "iq", "ar"] },
+};
+const INSTR_SLOT = { entry: "entry", anchor: "long", lurk: "flank", support: "support" };
+const RISK = ["Prudent", "Normal", "Agressif"];
+const LANES = { auto: "Libre", top: "Haut", mid: "Milieu", bot: "Bas" };
+function defaultSet(mode) { const o = {}; for (const k of SET_KEYS[mode]) o[k] = 2; return o; }
+function aiSet(mode) {
+  const o = defaultSet(mode);
+  // Chaque équipe a une identité : au moins deux traits marqués (c'est ce qu'on peut contrer).
+  const keys = shuffle(["agr", "tempo", "util", "spread"]);
+  keys.forEach((k, i) => { o[k] = i < 2 ? (R() < .5 ? ri(0, 1) : ri(3, 4)) : clamp(2 + Math.round(gauss() * .9), 0, 4); }); if (mode === "HP") { o.setup = ri(0, 3); o.regroup = ri(1, 3); } if (mode === "SND") { o.lurk = ri(0, 3); o.site = 2; o.rotate = ri(1, 3); } return o; }
+// Rend une équipe complète côté tactiques (anciennes sauvegardes, nouvelles équipes).
+function ensureTactics(S, t) {
+  t.set = t.set || {}; for (const m of ["HP", "SND", "HJK"]) { if (!t.set[m]) t.set[m] = t.id === S.userTeam ? defaultSet(m) : aiSet(m); for (const k of SET_KEYS[m]) if (t.set[m][k] == null) t.set[m][k] = 2; }
+  t.instr = t.instr || {}; t.fam = t.fam || { HP: .8, SND: .8, HJK: .8 }; t.presets = t.presets || [];
+}
+// Familiarité : changer beaucoup de réglages d'un coup demande du temps pour être bien exécuté.
+function setSetting(S, mode, key, v) {
+  const t = S.teams[S.userTeam]; ensureTactics(S, t);
+  const old = t.set[mode][key]; v = clamp(Math.round(v), 0, 4); if (old === v) return;
+  t.set[mode][key] = v; t.fam[mode] = clamp(t.fam[mode] - Math.abs(v - old) * .035, .35, 1);
+}
+function setInstr(S, pid, o) { const t = S.teams[S.userTeam]; ensureTactics(S, t); t.instr[pid] = Object.assign({ role: "auto", risk: 1, lane: "auto" }, t.instr[pid] || {}, o); t.fam.HP = clamp(t.fam.HP - .02, .35, 1); t.fam.SND = clamp(t.fam.SND - .02, .35, 1); t.fam.HJK = clamp(t.fam.HJK - .02, .35, 1); }
+// Adéquation joueur / consigne : un entry lent ou un lurker sans créativité perd en efficacité.
+function instrFit(p, role) {
+  const R0 = INSTR_ROLES[role]; if (!R0 || !R0.attrs) return 0;
+  const avg = ATTR_KEYS.reduce((s, k) => s + p.a[k], 0) / ATTR_KEYS.length;
+  const v = R0.attrs.reduce((s, k) => s + p.a[k], 0) / R0.attrs.length;
+  return clamp((v - avg) / 3, -1, 1);
+}
+// Qui bat qui (réglages) : valeur positive = avantage pour l'équipe i.
+const tr = v => ((v == null ? 2 : v) - 2) / 2;
+function styleEdge(si, sj) {
+  const f = (a, b) => .55 * tr(a.agr) * tr(b.spread)        // l'agressivité punit les équipes écartées (joueurs isolés)
+    - .55 * tr(a.spread) * tr(b.agr)                           // les équipes groupées se tradent contre l'agressivité
+    - .5 * tr(a.util) * tr(b.spread)                           // les grenades punissent les équipes groupées
+    + .5 * tr(a.spread) * tr(b.util)                           // écartés, les grenades font moins mal
+    - .45 * tr(a.tempo) * tr(b.agr)                            // le rythme rapide surprend les équipes prudentes
+    + .45 * tr(a.agr) * tr(b.tempo)                            // l'agressivité casse un rythme rapide désorganisé
+    + (a.setup != null && b.agr != null ? .4 * tr(a.setup) * tr(b.agr) - .4 * tr(b.util) * -tr(a.setup) : 0); // hors zone contre les casseurs agressifs ; grenades contre une zone pleine
+  return f(si, sj) - f(sj, si);
+}
+// Meilleure réponse aux réglages connus d'un adversaire (pour le rapport d'analyse).
+function counterSet(mode, opp) {
+  let best = null, bv = -9;
+  const keys = ["agr", "tempo", "util", "spread"];
+  const rec = (i, cur) => {
+    if (i === keys.length) { const c = Object.assign({}, defaultSet(mode), cur); if (mode === "HP") c.setup = opp.agr >= 3 ? 3 : 1; const v = styleEdge(c, opp) - Object.values(cur).reduce((s, x) => s + Math.abs(x - 2), 0) * .01; if (v > bv) { bv = v; best = c; } return; }
+    for (let v = 0; v <= 4; v++) rec(i + 1, Object.assign({}, cur, { [keys[i]]: v }));
+  };
+  rec(0, {});
+  return { set: best, edge: bv };
+}
+
 /* ---------- Données ---------- */
 let DATA = null;
 function setData(d) { DATA = d; }
@@ -244,6 +316,7 @@ function newGame(data, opts) {
   ut.tactics = { HP: "rotation", SND_ATT: "defaut", SND_DEF: "etale", HJK: "escorte", maps: {} };
   S.staff = { coach: makeStaff("coach", 11), analyst: null, psy: null };
   S.objective = objectiveFor(S);
+  ensureAll(S);
   buildSeason(S);
   welcome(S);
   return S;
@@ -480,6 +553,14 @@ const FX = {
     setIgl(S, S.userTeam);
     return `${p.name} rejoint ${t.name}.`;
   },
+  sellYouth(S, f) {
+    const p = S.players[f.pid]; const t = S.teams[f.tid]; const ac = userAcademy(S);
+    if (!p || !ac || p.teamId !== ac.id || !t) return "Ce joueur n'est plus dans ton académie.";
+    removeFromTeam(S, p); p.teamId = t.id; t.roster.push(p.id); p.until = S.season + 2; p.listed = false; p.salary = salaryAsk(p);
+    money(S, f.fee, "Transferts", `Vente de ${p.name} à ${t.name}`);
+    addNews(S, `${p.name} quitte ${ac.name} pour ${t.name} (${fmtMoney(f.fee)}).`);
+    return `${p.name} rejoint ${t.name}.`;
+  },
   extend(S, f) {
     const p = S.players[f.pid]; if (!p) return null;
     p.salary = f.salary; p.until = S.season + f.years; p.morale = clamp(p.morale + 6, 5, 100);
@@ -519,7 +600,8 @@ function money(S, amount, cat, label) {
   if (S.ledger.length > 400) S.ledger.length = 400;
 }
 function payroll(S) {
-  const pl = S.teams[S.userTeam].roster.reduce((s, id) => s + S.players[id].salary, 0);
+  const ut = S.teams[S.userTeam], ac = ut.academy && S.teams[ut.academy];
+  const pl = ut.roster.concat(ac ? ac.roster : []).reduce((s, id) => s + S.players[id].salary, 0);
   const st = Object.values(S.staff).filter(Boolean).reduce((s, x) => s + x.salary, 0);
   return { players: pl, staff: st };
 }
@@ -562,6 +644,7 @@ function pairingsFor(S, e) {
 function continueGame(S, userSeries) {
   // Joue le jour courant si besoin, puis avance jusqu'au prochain arrêt.
   const log = [];
+  ensureAll(S);
   for (let guard = 0; guard < 400; guard++) {
     if (S.phase !== "season") return { stop: true, why: "offseason", log };
     const seq0 = S.msgSeq || 0;
@@ -599,21 +682,41 @@ function nextDay(S) {
   }
   // Le 1er du mois : sponsors
   if (S.date.endsWith("-01")) for (const s of S.sponsors) money(S, s.monthly, "Sponsors", s.name);
+  if (S.date.endsWith("-01")) academyMonth(S);
+  // Circuit Challengers : une série par équipe chaque samedi, de janvier à juin.
+  { const mo = Number(S.date.slice(5, 7)); if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S); }
   if (S.date.endsWith("-15") && S.sponsors.length < 3 && R() < .5) sponsorOffers(S, 2);
   maybeEvent(S);
   if (S.money < -150000 && !S.warnedDebt) { S.warnedDebt = true; msg(S, { from: "Direction", subject: "Les finances inquiètent", kind: "board", body: "Le compte est très dans le rouge. Réduis la masse salariale ou trouve des sponsors, sinon le board interviendra." }); }
 }
+// Intensité du programme individuel : progression, fatigue et moral par séance (lundi au jeudi).
+const INTENSITY = [
+  { label: "Repos", g: 0, fat: -2.5, mor: .15, desc: "Pas d'entraînement : il récupère." },
+  { label: "Léger", g: .6, fat: .5, mor: .05, desc: "Progrès lents, presque pas de fatigue." },
+  { label: "Normal", g: 1, fat: 1.2, mor: 0, desc: "Le bon équilibre." },
+  { label: "Intense", g: 1.45, fat: 2.4, mor: -.2, desc: "Progrès rapides, mais fatigue et moral en baisse." },
+];
+function trainSpeed(S, academy) {
+  const coach = staffQ(S, "coach"), fac = FACILITY[S.facility].train;
+  return (.55 + coach * .035) * fac * (academy ? .85 : 1);
+}
+function trainOne(S, p, speed) {
+  const tp = p.train || { int: 2, mode: null }, I = INTENSITY[tp.int == null ? 2 : tp.int];
+  const focus = p.focus && p.focus.length ? p.focus : autoFocus(p);
+  let g = growth(p) * speed * I.g;
+  if (p.traits.includes("bosseur")) g *= 1.25;
+  if (p.traits.includes("streamer")) g *= .85;
+  if (tp.mode && I.g > 0) { p.mast[tp.mode] = clamp(p.mast[tp.mode] + .4 * I.g * speed, 30, 95); g *= .7; }
+  for (const k of focus) p.a[k] = clamp(Math.round((p.a[k] + g / focus.length * rnd(.6, 1.4)) * 1000) / 1000, 1, 20);
+  p.fatigue = clamp(p.fatigue + I.fat, 0, 100);
+  p.morale = clamp(p.morale + I.mor, 5, 100);
+}
+function setTrain(S, pid, o) { const p = S.players[pid]; if (!p) return; p.train = Object.assign({ int: 2, mode: null }, p.train || {}, o); }
 function trainDay(S) {
-  const tid = S.userTeam, coach = staffQ(S, "coach"), fac = FACILITY[S.facility].train;
-  for (const id of S.teams[tid].roster) {
-    const p = S.players[id];
-    const focus = p.focus && p.focus.length ? p.focus : autoFocus(p);
-    let g = growth(p) * (.55 + coach * .035) * fac;
-    if (p.traits.includes("bosseur")) g *= 1.25;
-    if (p.traits.includes("streamer")) g *= .85;
-    for (const k of focus) p.a[k] = clamp(Math.round((p.a[k] + g / focus.length * rnd(.6, 1.4)) * 1000) / 1000, 1, 20);
-    p.fatigue = clamp(p.fatigue + 1.2, 0, 100);
-  }
+  const tid = S.userTeam, sp = trainSpeed(S, false);
+  for (const id of S.teams[tid].roster) trainOne(S, S.players[id], sp);
+  const ac = S.teams[tid].academy && S.teams[S.teams[tid].academy];
+  if (ac) { const spa = trainSpeed(S, true); for (const id of ac.roster) trainOne(S, S.players[id], spa); }
   // Les équipes IA progressent aussi, plus simplement.
   if (R() < .25) for (const oid of S.order) if (oid !== tid) for (const p of starters(S, oid)) { const k = pick(ATTR_KEYS); p.a[k] = clamp(r1(p.a[k] + growth(p) * .5), 1, 20); }
 }
@@ -1012,7 +1115,10 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
     const s = {
       id: tid, tag: S.teams[tid].tag, exec, timeouts: 0, mom: 0, tilt: 0, day,
       plan: plans[i], tac: "equilibre",
+      set: Object.assign(defaultSet(mode), (S.teams[tid].set && S.teams[tid].set[mode]) || {}),
+      fam: (S.teams[tid].fam && S.teams[tid].fam[mode]) || .8,
       players: ps.map((p, k) => {
+        const ins = (S.teams[tid].instr && S.teams[tid].instr[p.id]) || {};
         const wpn = p.role === "SMG" || p.role === "FSMG" ? "SMG" : "AR";
         const a = p.a;
         const aim = wpn === "AR" ? (a.ar * .6 + a.skill * .4) / 20 : (a.smg * .6 + a.skill * .4) / 20;
@@ -1020,16 +1126,23 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
         f -= Math.max(0, p.fatigue - 60) * .0015 + (mapIdx >= 3 ? Math.max(0, 12 - p.m.stam) * .006 : 0);
         // Rôle mal adapté : un AR qui joue SMG perd en efficacité.
         f -= Math.max(0, roleNote(p, bestRole(p)) - roleNote(p)) * .02;
+        // Consigne individuelle : rôle tactique, prise de risque, couloir.
+        const irole = ins.role && ins.role !== "auto" ? ins.role : null, risk = ins.risk == null ? 1 : ins.risk;
+        if (irole) f += instrFit(p, irole) * .035;
         return {
-          id: p.id, name: p.name, role: p.role, slot: SLOT_OF[p.role], igl: p.igl, wpn, k: 0, d: 0, obj: 0, fb: 0, dmg: 0, side: i,
-          aim: clamp(aim * f + gauss() * .06, .2, 1.05), react: clamp(.44 - a.skill * .006 - a.move * .004, .2, .4), mv: a.move / 20, iq: a.iq / 20, ut: a.util / 20, cr: a.crea / 20, cl: a.clutch / 20, tiltR: p.m.tilt / 20,
+          id: p.id, name: p.name, role: p.role, slot: irole ? INSTR_SLOT[irole] : SLOT_OF[p.role], irole, risk, lane: ins.lane || "auto", igl: p.igl, wpn, k: 0, d: 0, obj: 0, fb: 0, dmg: 0, side: i,
+          accMod: risk === 0 ? .015 : risk === 2 ? -.012 : 0,
+          aim: clamp(aim * f + gauss() * .06, .2, 1.05), react: clamp(.44 - a.skill * .006 - a.move * .004 + (risk === 0 ? .025 : risk === 2 ? -.035 : 0), .17, .42), mv: a.move / 20, iq: a.iq / 20, ut: a.util / 20, cr: a.crea / 20, cl: a.clutch / 20, tiltR: p.m.tilt / 20,
           x: 0, y: 0, px: 0, py: 0, face: i === 0 ? 0 : Math.PI, hp: HPMAX, alive: true, rt: 0, tgt: null, ready: 0, lastHit: -9, gren: 8 + R() * 10, fire: 0, jit: { x: (R() - .5) * 5, y: (R() - .5) * 5 }, multi: 0, multiT: -9,
         };
       }),
     };
+    const sc = [.45, .7, 1, 1.35, 1.7][s.set.spread];
+    for (const q of s.players) { q.jit.x *= sc; q.jit.y *= sc; }
+    s.utilF = [1.35, 1.15, 1, .8, .65][s.set.util];
     return s;
   };
-  const sim = { mode, map: mapName, L, meta: (S.meta && S.meta.season === S.season && S.meta.w) || {}, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
+  const sim = { user: S.userTeam, mode, map: mapName, L, meta: (S.meta && S.meta.season === S.season && S.meta.w) || {}, sides: [side(0), side(1)], t: 0, done: false, winner: -1, score: [0, 0], events: [], seq: 0, usage: [{}, {}], fbDone: false };
   if (mode === "HP") Object.assign(sim, { hill: 0, hillT: 0, holder: -1, limit: 720, target: 250, acc: [0, 0], contested: false });
   if (mode === "SND") Object.assign(sim, { round: 0, att: R() < .5 ? 0 : 1, rt: 0, planted: false, plantT: 0, plantProg: 0, defProg: 0, site: "A", target: 6, planter: null, bomb: null, rounds: [], stackSite: "A", seenSite: null });
   if (mode === "HJK") { const mid = laneMid(L); Object.assign(sim, { pos: mid, spike: lanePt(L, mid), holder: -1, carrier: null, pause: 3, target: 200, limit: 600, x: 50, acc: [0, 0], deliveries: [0, 0], contested: false }); }
@@ -1081,7 +1194,9 @@ function resetRound(sim) {
   sim.rt = 0; sim.planted = false; sim.plantT = 0; sim.plantProg = 0; sim.defProg = 0; sim.planter = null; sim.bomb = null; sim.seenSite = null; sim.fbDone = false;
   for (const i of [0, 1]) syncStyle(sim, i);
   const ap = curPlan(sim, sim.att);
-  sim.site = R() < .5 ? "A" : "B";
+  const ss = sim.sides[sim.att].set || {}, sv = ss.site == null ? 2 : ss.site;
+  sim.site = R() < [.97, .75, .5, .25, .03][sv] ? "A" : "B";
+  for (const sd of sim.sides) sd.lurkOn = R() < [0, .2, .45, .7, 1][sd.set && sd.set.lurk != null ? sd.set.lurk : 0];
   sim.stackSite = R() < .5 ? "A" : "B";
   sim.splitLane = sim.site === "A" ? 9 : 51;
   // En S&D, les attaquants partent de gauche : l'équipe qui attaque change à chaque round.
@@ -1089,14 +1204,24 @@ function resetRound(sim) {
     const isAtt = s === sim.sides[sim.att];
     const pts = sim.L.spawns[isAtt ? 0 : 1];
     const sp = pts[k % 4];
-    p.x = p.px = sp.x; p.y = p.py = sp.y; p.hp = HPMAX; p.alive = true; p.tgt = null; p.ready = 0; p.face = isAtt ? 0 : Math.PI; p.gren = 6 + R() * 12;
+    p.x = p.px = sp.x; p.y = p.py = sp.y; p.hp = HPMAX; p.alive = true; p.tgt = null; p.ready = 0; p.face = isAtt ? 0 : Math.PI; p.gren = (6 + R() * 12) * (sim.sides[p.side === undefined ? 0 : p.side].utilF || 1); p.gLeft = null;
   });
   sim.attPlan = ap;
 }
 
 /* ---------- Buts de déplacement selon le mode, le plan et le rôle ---------- */
 function goalFor(sim, s, p) {
+  let g = goalBase(sim, s, p);
+  if (!g) return g;
+  // Couloir imposé : on tire l'objectif vers le haut, le milieu ou le bas de la carte.
+  if (p.lane !== "auto") { const ly = { top: 9, mid: 30, bot: 51 }[p.lane]; g = { x: g.x, y: g.y + (ly - g.y) * (sim.mode === "SND" && sim.planted ? .15 : .5) }; }
+  // Joueur prudent : reste un peu en retrait.
+  if (p.risk === 0) { const own = p.side === 0 ? 6 : 94; g = { x: g.x + (own - g.x) * .08, y: g.y }; }
+  return g;
+}
+function goalBase(sim, s, p) {
   const L = sim.L, i = p.side, k = s.players.indexOf(p);
+  const st = s.set || {};
   const plan = curPlan(sim, i);
   const ownSpawn = { x: i === 0 ? 6 : 94, y: 30 };
   const enSpawn = { x: i === 0 ? 94 : 6, y: 30 };
@@ -1104,13 +1229,19 @@ function goalFor(sim, s, p) {
   if (sim.mode === "HP") {
     const H = L.hills[sim.hill], N = L.hills[(sim.hill + 1) % 5];
     const j = p.jit;
-    if (plan === "rotation" && sim.hillT >= 44 && (p.slot === "flank" || p.slot === "support")) return off(N, j.x * .6, j.y * .6);
-    if (sim.hillT >= 55) return off(N, j.x, j.y);
+    const tp = (st.tempo == null ? 2 : st.tempo) - 2;
+    if (plan === "rotation" && sim.hillT >= 44 - tp * 3 && (p.slot === "flank" || p.slot === "support")) return off(N, j.x * .6, j.y * .6);
+    if (sim.hillT >= 55 - tp * 4) return off(N, j.x, j.y);
     if (s.regroup && Math.hypot(p.x - H.x, p.y - H.y) > 13) return off(lerpP(H, ownSpawn, .42), j.x, j.y * 1.5);
     if (plan === "spawns" && (p.slot === "entry" || p.slot === "flank")) return lerpP(H, enSpawn, p.slot === "entry" ? .42 : .3);
-    if (p.slot === "long") return off(lerpP(H, ownSpawn, plan === "colline" ? .18 : .24), j.x * .4, j.y);
-    if (p.slot === "support") return off(lerpP(H, ownSpawn, .08), j.x * .5, j.y * .6);
-    return off(H, j.x * .6, j.y * .6);
+    const fw = ((st.agr == null ? 2 : st.agr) - 2) * .06;
+    // Tenue de zone : combien restent dedans quand on la tient.
+    const su = st.setup == null ? 2 : st.setup, holding = sim.holder === i;
+    const outside = holding && k >= [4, 3, 2, 2, 1][su] && p.slot !== "entry";
+    if (outside) return off(lerpP(H, enSpawn, .1 + fw), j.x, j.y * 1.2 + (k % 2 ? 5 : -5));
+    if (p.slot === "long") return off(lerpP(H, ownSpawn, (plan === "colline" ? .18 : .24) - fw), j.x * .4, j.y);
+    if (p.slot === "support") return off(lerpP(H, ownSpawn, .08 - fw), j.x * .5, j.y * .6);
+    return off(fw > 0 ? lerpP(H, enSpawn, fw) : H, j.x * .6, j.y * .6);
   }
   if (sim.mode === "SND") {
     const site = L.sites[sim.site], other = L.sites[sim.site === "A" ? "B" : "A"];
@@ -1121,18 +1252,23 @@ function goalFor(sim, s, p) {
         return { entry: off(b, -4, 3), flank: off(b, -3, -4), support: off(b, -9, 0), long: { x: b.x - 18, y: 30 } }[p.slot];
       }
       const laneY = sim.site === "A" ? 9 : 51, otherY = sim.site === "A" ? 51 : 9;
-      const go = { rush: 0, defaut: 32, lent: 52, split: 20 }[plan];
+      const go = Math.max(0, { rush: 0, defaut: 32, lent: 52, split: 20 }[plan] - ((st.tempo == null ? 2 : st.tempo) - 2) * 7);
+      // Lurker : un joueur part seul par l'autre couloir et prend à revers.
+      if (p.irole === "lurk" || (st.lurk && p.slot === "flank" && s.lurkOn)) {
+        if (sim.rt < go + 10) return { x: 58 + ((st.agr || 2) - 2) * 3, y: otherY };
+        return off(site, 3, sim.site === "A" ? 6 : -6);
+      }
       if (sim.rt >= go) {
         if (plan === "split" && (p.slot === "flank" || p.slot === "long")) return sim.rt >= go + 6 ? off(site, -2, sim.site === "A" ? 4 : -4) : { x: site.x - 6, y: 30 };
         return off(site, p.slot === "long" ? -10 : -1 + p.jit.x * .3, p.jit.y * .3);
       }
       if (plan === "split") return (p.slot === "entry" || p.slot === "support") ? { x: 55, y: laneY + (laneY < 30 ? 2 : -2) } : { x: 54, y: 30 };
-      const depth = plan === "lent" ? 32 : 44;
+      const depth = (plan === "lent" ? 32 : 44) + ((st.agr == null ? 2 : st.agr) - 2) * 4;
       return { entry: { x: depth, y: 30 }, flank: { x: depth, y: otherY }, support: { x: depth - 4, y: laneY }, long: { x: depth - 10, y: 30 } }[p.slot];
     }
     // Défense
     if (sim.planted) return off(sim.bomb, 2 + p.jit.x * .3, p.jit.y * .3);
-    const rot = sim.seenSite && sim.rt > 4;
+    const rot = sim.seenSite && sim.rt > [99, 9, 4, 2, 0][st.rotate == null ? 2 : st.rotate];
     const sA = L.sites.A, sB = L.sites.B;
     if (plan === "stack") {
       const st = L.sites[sim.stackSite], ot = L.sites[sim.stackSite === "A" ? "B" : "A"];
@@ -1140,7 +1276,7 @@ function goalFor(sim, s, p) {
       return off(st, 3 + p.jit.x * .5, p.jit.y * .5);
     }
     if (plan === "agressif" && sim.rt < 26 && (p.slot === "entry" || p.slot === "flank")) return { x: 56, y: p.slot === "entry" ? 30 : (k % 2 ? 9 : 51) };
-    if (rot && (p.slot === "support" || p.slot === "entry")) return off(L.sites[sim.seenSite], 4, p.jit.y * .4);
+    if (rot && (p.slot === "support" || p.slot === "entry" || (st.rotate === 4 && p.slot !== "long"))) return off(L.sites[sim.seenSite], 4, p.jit.y * .4);
     return { entry: { x: 64, y: 30 }, flank: off(sA, 4, 2), support: off(sB, 4, -2), long: { x: 78, y: 30 } }[p.slot];
   }
   // Hijack : on se bat autour du Data Spike, on le pousse vers la Comm Station adverse.
@@ -1170,11 +1306,12 @@ function stepMap(sim, dt) {
     p.px = p.x; p.py = p.y;
     if (sim.mode === "SND" && (p.id === sim.planter || p.defusing)) continue;
     const engaged = p.tgt && p.tgt.alive;
-    const sp = RUN * (.95 + p.mv * .1) * (engaged ? .25 : 1);
+    const ag = s.set ? s.set.agr : 2;
+    const sp = RUN * (.95 + p.mv * .1) * (engaged ? .25 + (ag - 2) * .05 + (p.risk === 2 ? .08 : p.risk === 0 ? -.06 : 0) : 1);
     // Contact : un ennemi tout proche mais caché derrière un mur, on va le chercher au lieu de rester planté.
     let goal = null;
     if (!engaged) {
-      let bd = 11;
+      let bd = 11 + (ag - 2) * 2.2 + (p.risk === 2 ? 3 : p.risk === 0 ? -3 : 0);
       for (const e of sim.sides[1 - p.side].players) {
         if (!e.alive) continue;
         const d = Math.hypot(e.x - p.x, e.y - p.y);
@@ -1196,12 +1333,27 @@ function planAcc(sim, i) {
   if (sim.mode === "SND") {
     const att = sim.att, v = (SND_MATRIX[curPlan(sim, att)] || {})[curPlan(sim, 1 - att)] || 0;
     const ex = v >= 0 ? sim.sides[att].exec : sim.sides[1 - att].exec;
-    return (i === att ? v : -v) * .022 * ex;
+    return (i === att ? v : -v) * .022 * ex + setAcc(sim, i);
   }
   const T = PLANS[sim.mode], a = curPlan(sim, i), b = curPlan(sim, 1 - i);
-  if (T[a] && T[a].beats === b) return .055 * me.exec;
-  if (T[b] && T[b].beats === a) return -.055 * op.exec;
-  return 0;
+  let v = 0;
+  if (T[a] && T[a].beats === b) v = .055 * me.exec;
+  if (T[b] && T[b].beats === a) v = -.055 * op.exec;
+  return v + setAcc(sim, i);
+}
+// Compensation : aucun réglage ne doit être bon (ou mauvais) en soi, seulement face à ce que joue l'adversaire.
+function setComp(mode, st) {
+  if (mode === "HP") return [.04, .02, 0, -.015, -.03][st.agr] + [-.012, -.006, 0, .004, .008][st.spread] + [-.012, -.006, 0, .004, .008][st.setup == null ? 2 : st.setup];
+  if (mode === "SND") return [-.01, -.005, 0, .005, .01][st.agr] + [-.012, -.006, 0, .004, .008][st.tempo] * -1;
+  return [.02, .01, 0, -.008, -.016][st.agr];
+}
+// Réglages personnalisés : contre-tactique bien exécutée (IGL, familiarité) = duels plus faciles.
+function setAcc(sim, i) {
+  const me = sim.sides[i], op = sim.sides[1 - i];
+  const e = styleEdge(me.set, op.set);
+  const ex = e >= 0 ? me.exec * (.4 + .6 * me.fam) : op.exec * (.4 + .6 * op.fam);
+  const ai = me.id !== sim.user && op.id !== sim.user ? .45 : 1; // entre deux équipes IA, l'effet est atténué
+  return clamp(e * .026, -.068, .068) * ex * ai * (sim.mode === "SND" ? .7 : 1);
 }
 function combat(sim, dt) {
   const pa = [planAcc(sim, 0), planAcc(sim, 1)];
@@ -1235,7 +1387,7 @@ function combat(sim, dt) {
     if (p.ready > 0) { p.ready -= dt; p.fire = 0; continue; }
     const e = p.tgt, s = sim.sides[p.side];
     const d = Math.hypot(e.x - p.x, e.y - p.y);
-    let acc = (sim.mode === "SND" ? .4 + p.aim * .24 : .45 + p.aim * .16) + s.day + (s.swing || 0) + s.mom - s.tilt * .02 + pa[p.side];
+    let acc = (sim.mode === "SND" ? .4 + p.aim * .24 : .45 + p.aim * .16) + s.day + (s.swing || 0) + s.mom - s.tilt * .02 + pa[p.side] + (p.accMod || 0) + (s.set ? setComp(sim.mode, s.set) : 0);
     if (e.tgt !== p) acc += .08;                           // la cible ne me voit pas
     if (sim.mode === "SND") { const al = aliveOf(s).length, en = aliveOf(sim.sides[1 - p.side]).length; if (al === 1 && en > 1) acc += (p.cl - .55) * .25; }
     acc -= e.mv * .06;                                      // une cible mobile est plus dure à toucher
@@ -1259,8 +1411,14 @@ function combat(sim, dt) {
     const en = sim.sides[1 - p.side].players.filter(e => e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 22);
     if (!en.length) { p.gren = 1; continue; }
     const tgt = en[Math.floor(R() * en.length)];
-    p.gren = 22 + R() * 14;
-    if (R() > .35 + p.ut * .45) continue; // grenade ratée
+    p.gren = (22 + R() * 14) * (sim.sides[p.side].utilF || 1);
+    // Une grenade par vie : la lancer tôt et souvent, c'est moins précis ; la garder, c'est la placer au bon moment.
+    const ul = sim.sides[p.side].set ? sim.sides[p.side].set.util : 2;
+    if (p.gLeft == null) p.gLeft = ul >= 4 ? 2 : 1;
+    if (p.gLeft <= 0) continue;
+    p.gLeft--;
+    const uq = [1.4, 1.18, 1, .9, .68][ul];
+    if (R() > (.35 + p.ut * .45) * uq) continue; // grenade ratée
     for (const e of en) {
       const dd = Math.hypot(e.x - tgt.x, e.y - tgt.y);
       if (dd > 4.5) continue;
@@ -1274,7 +1432,7 @@ function combat(sim, dt) {
 function kill(sim, k, v, wpn, d) {
   if (!v.alive) return;
   const unaware = v.tgt !== k;
-  v.alive = false; v.hp = 0; v.rt = sim.mode === "HJK" ? 7 : RESPAWN; v.tgt = null; v.fire = 0; v.defusing = false;
+  v.alive = false; v.hp = 0; v.gLeft = null; v.rt = sim.mode === "HJK" ? 7 : RESPAWN; v.tgt = null; v.fire = 0; v.defusing = false;
   k.k++; v.d++;
   if (sim.t - k.multiT < 3.5) k.multi++; else k.multi = 1;
   k.multiT = sim.t;
@@ -1311,8 +1469,9 @@ function hpTick(sim, dt) {
   // Regroupement : l'équipe qui doit casser la zone attend d'être au moins 3 avant de repartir (pas d'arrivées une par une).
   for (let i = 0; i < 2; i++) {
     const s = sim.sides[i], alive = s.players.filter(p => p.alive).length;
-    if (sim.holder === 1 - i && alive < 3) s.waitT = (s.waitT || 0) + dt; else s.waitT = 0;
-    s.regroup = sim.holder === 1 - i && alive < 3 && s.waitT < 7;
+    const rg = s.set && s.set.regroup != null ? s.set.regroup : 2, need = [1, 2, 3, 4, 4][rg], maxW = [0, 3, 5, 7, 10][rg];
+    if (sim.holder === 1 - i && alive < need) s.waitT = (s.waitT || 0) + dt; else s.waitT = 0;
+    s.regroup = sim.holder === 1 - i && alive < need && s.waitT < maxW;
   }
   let h = -1;
   if (a.length && !b.length) h = 0; else if (b.length && !a.length) h = 1;
@@ -1430,6 +1589,8 @@ function aiAdjust(sim, human) {
       const cur = curPlan(sim, i); const opts = Object.keys(table).filter(k => k !== cur);
       setPlan(sim, i, pick(opts));
     }
+    // L'IGL adverse ajuste aussi ses réglages quand ça tourne mal.
+    if (R() < (sim.mode === "SND" ? .003 : .0012)) { const sd = sim.sides[i], k = pick(["agr", "tempo", "util", "spread"]); sd.set = Object.assign({}, sd.set, { [k]: clamp(sd.set[k] + (R() < .5 ? -1 : 1) * ri(1, 2), 0, 4) }); }
   }
 }
 
@@ -1479,8 +1640,10 @@ function recordMap(S, ser, sim) {
       }
     } else bump(S, `${sim.map}|${sim.mode}|${s.plan.main}`, sim.winner === ui);
   }
+  famUp(S, ser.a, sim.mode); famUp(S, ser.b, sim.mode);
   if (ser.wins[sim.winner] >= ser.firstTo) { ser.done = true; ser.winner = sim.winner === 0 ? ser.a : ser.b; }
 }
+function famUp(S, tid, mode) { const t = S.teams[tid]; if (t && t.fam) t.fam[mode] = clamp((t.fam[mode] || .8) + .06, .35, 1); }
 function bump(S, key, win) { const a = S.analysis[key] || (S.analysis[key] = { n: 0, w: 0 }); a.n++; if (win) a.w++; }
 function simSeries(S, a, b, firstTo, label) {
   const ser = newSeries(S, a, b, firstTo, label);
@@ -1710,7 +1873,7 @@ function swapRoster(S, a, b) {
   if (i < 0 || j < 0) return; [t.roster[i], t.roster[j]] = [t.roster[j], t.roster[i]];
   if (!starters(S, S.userTeam).some(p => p.igl)) setIgl(S, S.userTeam);
 }
-function setRole(S, pid, role) { const p = S.players[pid]; if (p && p.teamId === S.userTeam && ROLES[role]) p.role = role; }
+function setRole(S, pid, role) { const p = S.players[pid]; if (p && (p.teamId === S.userTeam || p.teamId === S.teams[S.userTeam].academy) && ROLES[role]) p.role = role; }
 function setCaptain(S, pid) { const t = S.teams[S.userTeam]; for (const id of t.roster) S.players[id].igl = id === pid; }
 function setTactic(S, key, val, map) {
   const t = S.teams[S.userTeam].tactics;
@@ -1723,6 +1886,15 @@ function scoutReport(S, tid) {
   const t = S.teams[tid].tactics;
   const sure = q >= 14 ? "sûr" : q >= 10 ? "probable" : "incertain";
   return { sure, HP: t.HP, SND_ATT: t.SND_ATT, SND_DEF: t.SND_DEF, HJK: t.HJK, wrong: q < 10 && R() < .35 };
+}
+// Réglages adverses vus par l'analyste : exacts s'il est bon, approximatifs sinon. Sans analyste : rien.
+function scoutSet(S, tid) {
+  const q = staffQ(S, "analyst"); if (!q) return null;
+  const t = S.teams[tid]; ensureTactics(S, t);
+  const noise = q >= 15 ? 0 : q >= 11 ? .5 : 1;
+  const out = {};
+  for (const m of ["HP", "SND", "HJK"]) { out[m] = {}; for (const k of SET_KEYS[m]) out[m][k] = clamp(Math.round(t.set[m][k] + (noise ? (R() - .5) * 2 * noise : 0)), 0, 4); }
+  out.exact = !noise; return out;
 }
 
 /* ---------- Fin de saison ---------- */
@@ -1762,8 +1934,20 @@ function nextSeason(S) {
     }
   }
   for (let i = 0; i < 10; i++) { const p = makePlayer({ name: uniqueName(S), base: rnd(8.5, 12.8), age: ri(17, 20), nat: pick(NATS) }); S.players[p.id] = p; }
+  // Fin des prêts : retour à l'académie.
+  for (const p of Object.values(S.players)) if (p.loan && p.loan.until < S.season) { const ac = S.teams[p.loan.from]; removeFromTeam(S, p); p.loan = null; if (ac && ac.roster.length < 6) { p.teamId = ac.id; ac.roster.push(p.id); } }
+  // Nouveaux talents dans les académies (contrats de jeunes renouvelés).
+  for (const id of S.acOrder || []) {
+    const ac = S.teams[id]; if (!ac) continue;
+    for (const pid of ac.roster) { const p = S.players[pid]; if (p && p.until < S.season) p.until = S.season + 1; }
+    const fresh = [];
+    while (ac.roster.length < 5 || (ac.roster.length < 6 && fresh.length < 1)) { const p = youth(S, null, null, id); ac.roster.push(p.id); fresh.push(p); }
+    setIgl(S, id);
+    if (S.teams[S.userTeam].academy === id && fresh.length) msg(S, { from: ac.name, subject: "Nouveaux talents à l'académie", kind: "staff", body: `${fresh.map(p => `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)})`).join(", ")} rejoin${fresh.length > 1 ? "gnent" : "t"} ${ac.name}.` });
+  }
   for (const id of S.order.concat(S.chOrder)) if (id !== S.userTeam) aiRefill(S, id);
-  for (const id of S.order) if (id !== S.userTeam) S.teams[id].tactics = aiTactics();
+  for (const id of S.order) if (id !== S.userTeam) { S.teams[id].tactics = aiTactics(); S.teams[id].set = null; }
+  ensureAll(S);
   S.date = `${S.season - 1}-12-05`;
   S.phase = "season"; S.champion = null; S.titles = S.titles || []; S.fans0 = S.fans;
   S.objective = objectiveFor(S);
@@ -1773,6 +1957,178 @@ function nextSeason(S) {
   sponsorOffers(S, 3);
 }
 
+/* ---------- Académies ---------- */
+// Vraies académies Challengers : Huntsmen (OpTic Texas) et Falcons Academy (Riyadh Falcons).
+const ACADEMIES = {
+  OPT: { name: "Huntsmen", tag: "HUNT", players: [["oJohnny", "US"], ["Brack", "US"], ["Swooty", "US"]] },
+  RYD: { name: "Falcons Academy", tag: "FALA", players: [["qk4b", "US"], ["Roxas", "US"], ["GloFrosty", "US"], ["KingAbody", "SA"]] },
+};
+const ACADEMY_COST = 300000, ACADEMY_MONTHLY = 12000;
+function youth(S, name, nat, tid, base) {
+  const p = makePlayer({ name: name || uniqueName(S), nat: nat || pick(NATS), base: base || rnd(9.6, 12.4), age: ri(17, 20), teamId: tid, real: !!name });
+  p.pot = clamp(r1(Math.max(p.pot, roleNote(p) + rnd(1.5, 4.5))), 1, 20);
+  p.salary = Math.round(rnd(14000, 30000) / 1000) * 1000; p.until = S.season + 1;
+  S.players[p.id] = p; return p;
+}
+function createAcademy(S, tid) {
+  const parent = S.teams[tid]; if (parent.academy && S.teams[parent.academy]) return S.teams[parent.academy];
+  const info = ACADEMIES[tid], id = `${tid}_A`;
+  const t = { id, name: info ? info.name : `${parent.name} Academy`, tag: info ? info.tag : `${parent.tag}A`.slice(0, 4), color: parent.color, prestige: 30, div: "AC", parent: tid, roster: [], chem: 55, tactics: aiTactics(), cash: 0 };
+  S.teams[id] = t; parent.academy = id;
+  S.acOrder = S.acOrder || []; if (!S.acOrder.includes(id)) S.acOrder.push(id);
+  const names = info ? info.players.slice() : [];
+  const n = 5;
+  for (let i = 0; i < n; i++) { const [nm, nat] = names[i] || []; const p = youth(S, nm, nat, id, nm ? rnd(10.6, 12.6) : null); t.roster.push(p.id); }
+  setIgl(S, id); ensureTactics(S, t);
+  return t;
+}
+function openAcademy(S) {
+  const ut = S.teams[S.userTeam];
+  if (ut.academy) return "Tu as déjà une académie.";
+  if (S.money < ACADEMY_COST) return `Il faut ${fmtMoney(ACADEMY_COST)} pour ouvrir une académie.`;
+  money(S, -ACADEMY_COST, "Fonctionnement", "Ouverture de l'académie");
+  const t = createAcademy(S, S.userTeam);
+  addNews(S, `${ut.name} lance son académie : ${t.name}.`);
+  return null;
+}
+function userAcademy(S) { const ut = S.teams[S.userTeam]; return ut.academy ? S.teams[ut.academy] : null; }
+function promote(S, pid) {
+  const p = S.players[pid], ut = S.teams[S.userTeam], ac = userAcademy(S);
+  if (!p || !ac || p.teamId !== ac.id) return "Ce joueur n'est pas dans ton académie.";
+  if (ut.roster.length >= 6) return "Ton équipe première est complète (6 joueurs).";
+  removeFromTeam(S, p); p.teamId = ut.id; ut.roster.push(p.id); p.listed = false;
+  p.salary = Math.max(p.salary, Math.round(salaryAsk(p) * .7 / 1000) * 1000);
+  p.morale = clamp(p.morale + 15, 5, 100);
+  addNews(S, `${p.name} monte de ${ac.name} à ${ut.name}.`);
+  return null;
+}
+function demote(S, pid) {
+  const p = S.players[pid], ut = S.teams[S.userTeam], ac = userAcademy(S);
+  if (!p || !ac || p.teamId !== ut.id) return "Ce joueur n'est pas dans ton équipe.";
+  if (ac.roster.length >= 6) return "L'académie est complète (6 joueurs).";
+  if (ut.roster.length <= 4) return "Il te faut au moins 4 joueurs en équipe première.";
+  removeFromTeam(S, p); p.teamId = ac.id; ac.roster.push(p.id); p.morale = clamp(p.morale - 10, 5, 100); p.igl = false;
+  setIgl(S, S.userTeam);
+  return null;
+}
+function loanOut(S, pid, tid) {
+  const p = S.players[pid], ac = userAcademy(S), to = S.teams[tid];
+  if (!p || !ac || p.teamId !== ac.id || !to || to.div !== "CH") return "Prêt impossible.";
+  removeFromTeam(S, p); p.teamId = to.id; to.roster.unshift(p.id); p.loan = { from: ac.id, until: S.season }; p.listed = false;
+  addNews(S, `${p.name} est prêté par ${ac.name} à ${to.name} jusqu'à la fin de la saison.`);
+  return null;
+}
+function recallLoan(S, pid) {
+  const p = S.players[pid]; if (!p || !p.loan) return "Ce joueur n'est pas prêté.";
+  const ac = S.teams[p.loan.from]; if (!ac) { p.loan = null; return null; }
+  if (ac.roster.length >= 6) return "L'académie est complète.";
+  removeFromTeam(S, p); p.teamId = ac.id; ac.roster.push(p.id); p.loan = null; return null;
+}
+const YOUTH_SCOUT = 20000;
+function scoutYouth(S) {
+  const ac = userAcademy(S); if (!ac) return "Pas d'académie.";
+  if (ac.roster.length >= 6) return "L'académie est complète (6 jeunes).";
+  if (S.money < YOUTH_SCOUT) return `Il faut ${fmtMoney(YOUTH_SCOUT)}.`;
+  money(S, -YOUTH_SCOUT, "Fonctionnement", "Détection de jeunes");
+  const p = youth(S, null, null, ac.id); ac.roster.push(p.id); setIgl(S, ac.id);
+  return `${p.name} (${p.age} ans, ${ROLES[p.role].long}, potentiel ${r1(p.pot)}) rejoint ${ac.name}.`;
+}
+function listForSale(S, pid, on) { const p = S.players[pid]; if (p) p.listed = !!on; }
+function releaseYouth(S, pid) { const p = S.players[pid], ac = userAcademy(S); if (!p || !ac || p.teamId !== ac.id) return "Impossible."; removeFromTeam(S, p); p.listed = false; return null; }
+// Le 1er du mois : coût de l'académie et offres pour les jeunes en vente (ou très prometteurs).
+function academyMonth(S) {
+  const ac = userAcademy(S); if (!ac) return;
+  money(S, -ACADEMY_MONTHLY, "Fonctionnement", `Académie ${ac.name}`);
+  for (const id of ac.roster.slice()) {
+    const p = S.players[id]; if (!p) continue;
+    const hot = p.pot >= 15.5 && roleNote(p) >= 12;
+    if (!(p.listed ? R() < .6 : hot && R() < .12)) continue;
+    const buyers = S.order.filter(t => t !== S.userTeam && S.teams[t].cash > 100000); if (!buyers.length) continue;
+    const t = S.teams[pick(buyers)];
+    const fee = Math.round(marketValue(p) * rnd(.8, 1.3) * (p.listed ? 1 : 1.25) / 5000) * 5000;
+    msg(S, { from: t.name, subject: `Offre pour ${p.name} (${ac.name})`, kind: "transfer", pid: p.id, body: `${t.name} propose ${fmtMoney(fee)} pour ton jeune ${p.name} (${p.age} ans, note ${note(p)}, potentiel ${r1(p.pot)}).`, options: [
+      { id: "a", label: `Accepter (${fmtMoney(fee)})`, sub: `${p.name} quitte l'académie.`, fx: { k: "sellYouth", pid: p.id, tid: t.id, fee } },
+      { id: "b", label: "Refuser", sub: "Il reste chez toi (moral +3).", fx: { k: "morale", pid: p.id, d: 3 } },
+    ] });
+  }
+}
+
+/* ---------- Circuit Challengers (simulation rapide, avec statistiques) ---------- */
+function chalTeams(S) { return (S.chOrder || []).concat(S.acOrder || []).filter(id => S.teams[id] && starters(S, id).length >= 4); }
+function quickSeries(S, a, b, firstTo) {
+  const pa = starters(S, a), pb = starters(S, b); if (pa.length < 4 || pb.length < 4) return null;
+  const ra = teamNote(S, a) + gauss() * .9, rb = teamNote(S, b) + gauss() * .9;
+  const ser = { a, b, wins: [0, 0], maps: [], stats: {} };
+  for (let i = 0; ser.wins[0] < firstTo && ser.wins[1] < firstTo; i++) {
+    const mode = SERIES_MODES[i % SERIES_MODES.length];
+    const w = R() < 1 / (1 + Math.exp(-(ra - rb) / 1.9)) ? 0 : 1; ser.wins[w]++;
+    let sc;
+    if (mode === "HP") { const l = Math.round(250 * clamp(.7 + gauss() * .14, .3, .97)); sc = w ? [l, 250] : [250, l]; }
+    else if (mode === "SND") { const l = wpick([0, 1, 2, 3, 4, 5], x => [.5, 1, 1.6, 2, 2, 1.6][x]); sc = w ? [l, 6] : [6, l]; }
+    else { const l = Math.round(clamp(120 + gauss() * 40, 20, 190)); sc = w ? [l, 200] : [200, l]; }
+    ser.maps.push({ mode, score: sc, winner: w });
+    const base = { HP: 25, SND: 7, HJK: 21 }[mode];
+    [pa, pb].forEach((ps, side) => ps.forEach(p => {
+      const n = roleNote(p), won = w === side;
+      const k = Math.max(0, Math.round(base * (1 + (n - 12) / 14 + gauss() * .22) * (won ? 1.08 : .92)));
+      const d = Math.max(0, Math.round(base * (1 - (n - 12) / 18 + gauss() * .2) * (won ? .92 : 1.08)));
+      const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, side });
+      st.k += k; st.d += d; st.maps++;
+    }));
+  }
+  ser.winner = ser.wins[0] > ser.wins[1] ? a : b;
+  let best = null, br = -9;
+  for (const [pid, st] of Object.entries(ser.stats)) {
+    const p = S.players[pid], won = (st.side === 0 ? a : b) === ser.winner;
+    st.rating = r1(clamp(6.2 + clamp((st.k - st.d) / Math.max(1, st.k + st.d) * 6.5, -3, 3) + (won ? .25 : -.1), 3, 10));
+    p.ss.series++; p.ss.maps += st.maps; p.ss.k += st.k; p.ss.d += st.d; p.ss.rating += st.rating;
+    p.hist = p.hist || []; p.hist.push({ r: st.rating, k: st.k, d: st.d, opp: st.side === 0 ? b : a, w: won, date: S.date }); if (p.hist.length > 10) p.hist.shift();
+    p.form = clamp(p.form + (won ? .3 : -.3), -3, 3);
+    if (st.rating > br) { br = st.rating; best = p; }
+  }
+  if (best) best.ss.mvp++;
+  return ser;
+}
+function chalWeek(S) {
+  const ids = shuffle(chalTeams(S)); if (ids.length < 2) return;
+  if (!S.chal || S.chal.season !== S.season) S.chal = { season: S.season, table: {}, results: [] };
+  const tb = S.chal.table;
+  for (let i = 0; i + 1 < ids.length; i += 2) {
+    const a = ids[i], b = ids[i + 1], ser = quickSeries(S, a, b, 3); if (!ser) continue;
+    for (const id of [a, b]) tb[id] = tb[id] || { w: 0, l: 0, mw: 0, ml: 0 };
+    const wa = ser.winner === a;
+    tb[a].w += wa; tb[a].l += !wa; tb[b].w += !wa; tb[b].l += wa;
+    tb[a].mw += ser.wins[0]; tb[a].ml += ser.wins[1]; tb[b].mw += ser.wins[1]; tb[b].ml += ser.wins[0];
+    S.chal.results.unshift({ date: S.date, a, b, wins: ser.wins, winner: ser.winner, maps: ser.maps.map(m => ({ mode: m.mode, score: m.score })), top: Object.entries(ser.stats).sort((x, y) => y[1].rating - x[1].rating).slice(0, 2).map(([pid, st]) => ({ pid, k: st.k, d: st.d, r: st.rating })) });
+    const ac = userAcademy(S);
+    if (ac && (a === ac.id || b === ac.id)) { const me = a === ac.id ? 0 : 1, sc = me ? ser.wins.slice().reverse() : ser.wins; addNews(S, `Challengers : ${ac.name} ${ser.winner === ac.id ? "bat" : "perd contre"} ${S.teams[me ? a : b].name} ${sc.join("-")}.`); }
+  }
+  if (S.chal.results.length > 80) S.chal.results.length = 80;
+}
+function chalTable(S) {
+  const tb = (S.chal && S.chal.season === S.season && S.chal.table) || {};
+  return chalTeams(S).map(id => Object.assign({ id }, tb[id] || { w: 0, l: 0, mw: 0, ml: 0 })).sort((x, y) => (y.w - x.w) || ((y.mw - y.ml) - (x.mw - x.ml)));
+}
+// Mise à niveau des anciennes sauvegardes et des nouvelles équipes.
+function ensureAll(S) {
+  S.acOrder = S.acOrder || [];
+  for (const tid of Object.keys(ACADEMIES)) if (S.teams[tid] && !S.teams[tid].academy) createAcademy(S, tid);
+  for (const t of Object.values(S.teams)) ensureTactics(S, t);
+  for (const p of Object.values(S.players)) if (!p.train) p.train = { int: 2, mode: null };
+}
+function savePreset(S, mode, name) {
+  const t = S.teams[S.userTeam]; ensureTactics(S, t);
+  const pr = { id: newId("tp"), name: String(name || "Ma tactique").slice(0, 40), mode, set: Object.assign({}, t.set[mode]), plan: mode === "SND" ? { att: t.tactics.SND_ATT, def: t.tactics.SND_DEF } : { main: t.tactics[mode] } };
+  t.presets.push(pr); if (t.presets.length > 24) t.presets.shift();
+  return pr;
+}
+function applyPreset(S, id) {
+  const t = S.teams[S.userTeam]; const pr = (t.presets || []).find(x => x.id === id); if (!pr) return;
+  for (const [k, v] of Object.entries(pr.set)) setSetting(S, pr.mode, k, v);
+  if (pr.mode === "SND") { t.tactics.SND_ATT = pr.plan.att; t.tactics.SND_DEF = pr.plan.def; } else t.tactics[pr.mode] = pr.plan.main;
+}
+function deletePreset(S, id) { const t = S.teams[S.userTeam]; t.presets = (t.presets || []).filter(x => x.id !== id); }
+
 /* ---------- Divers ---------- */
 function fmtMoney(n) { const s = Math.round(Math.abs(n)); const t = s >= 1e6 ? (s / 1e6).toFixed(2).replace(/\.?0+$/, "") + " M$" : s >= 1e3 ? Math.round(s / 1e3) + " k$" : s + " $"; return (n < 0 ? "-" : "") + t; }
 function flag(code) { if (!code || code.length !== 2) return ""; return String.fromCodePoint(...[...code.toUpperCase()].map(c => 127397 + c.charCodeAt(0))); }
@@ -1781,6 +2137,8 @@ const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 const API = {
   setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign,
+  SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
+  setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,
   newSeries, mapSimFor, recordMap, createMapSim, stepMap, runMap, aiAdjust, setPlan, curPlan, timeout, simSeries, applySeries,
   starters, teamNote, teamRating, roleNote, note, bestRole, fightRating, salaryAsk, marketValue, buyout, interest, makeOffer, release, releaseCost,
   search, swapRoster, setRole, setCaptain, setTactic, planFor, scoutReport, setFocus, autoFocus,

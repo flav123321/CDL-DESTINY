@@ -28,3 +28,5 @@ Jeu publié avec GitHub Pages depuis la racine de `main`. Les fichiers à la rac
 - Sauvegarde sous la clé `cdl-manager2-save-1` : séparée de la V1. Emplacements `cdl-manager2-save-1-slot-N`, réglages `cdl-manager2-settings`, images importées par le joueur `cdl-manager2-images` (restent sur l'appareil, jamais dans le dépôt).
 - Pas de vrais logos ni de photos de joueurs dans le dépôt : écussons et silhouettes sont dessinés par le jeu.
 
+- Tactiques personnalisées : réglages par mode (`team.set`, 0 à 4) et consignes par joueur (`team.instr`) dans `manager2/engine.js`. Aucun réglage ne doit être bon en soi (`setComp` compense), l'avantage vient du contre (`styleEdge`) et du rodage (`team.fam`). Vérifier avec un contre parfait qu'une petite équipe gagne parfois contre OpTic, sans que ce soit automatique.
+- Académies : vraies académies Huntsmen (OpTic) et Falcons Academy (Riyadh), les autres s'ouvrent pour 300 000 $. Circuit Challengers simulé rapidement chaque samedi de janvier à juin (`quickSeries`).
