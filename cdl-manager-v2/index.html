@@ -1037,7 +1037,10 @@ function newGame(data, opts) {
 const NATS = ["US", "US", "US", "US", "US", "CA", "CA", "GB", "GB", "FR", "ES", "AU", "MX", "DE", "NL", "BE"];
 function pickRoles(n) { const r = shuffle(["SMG", "FSMG", "AR", "FAR"]); while (r.length < n) r.push(pick(ROLE_KEYS)); return r; }
 function prestigeRank(S, id) { return S.order.slice().sort((a, b) => S.teams[b].prestige - S.teams[a].prestige).indexOf(id); }
+// Pseudos inventés (aucun vrai joueur) : proposés à la création du joueur et utilisés pour les joueurs générés.
+const PSEUDOS = ["Arkyx", "Brakus", "Brelto", "Brixo", "Brovak", "Burzo", "Calyx", "Celvo", "Crexon", "Dravik", "Draxen", "Drevyn", "Drozen", "Dyxen", "Elvyx", "Faylox", "Felvo", "Fenrox", "Frazix", "Garvo", "Glyvo", "Gorvex", "Gremz", "Halvix", "Hexlo", "Hyvex", "Ilvok", "Jaxzo", "Jextro", "Junzo", "Kaelzz", "Kazrik", "Kaztro", "Kolvex", "Krayzen", "Krivo", "Kroxx", "Kylvar", "Kylzo", "Larkz", "Lumyx", "Lyzar", "Mirkz", "Morvak", "Movix", "Moxxy", "Myrrex", "Nalzo", "Nexil", "Noktal", "Noxyy", "Nyxto", "Ombrax", "Orvix", "Ozrik", "Ozzen", "Pexar", "Phaxo", "Plazmo", "Pyrrox", "Quazar", "Quenzo", "Quiro", "Rafzo", "Ravexo", "Rexyn", "Rizlo", "Saxxo", "Skrilo", "Skyvo", "Snaxe", "Spexo", "Strezo", "Strovo", "Sylox", "Talvyr", "Tazmo", "Tazrel", "Torvak", "Torzo", "Trazen", "Trexil", "Treyvo", "Tyrvo", "Valkor", "Valyx", "Vanzo", "Velkro", "Vexhal", "Vixel", "Vortyx", "Vyntra", "Wexar", "Wilvo", "Xalvo", "Xenrok", "Ylvox", "Yxtrem", "Zantix", "Zarvo", "Zephyro", "Zerkan", "Zirko", "Zulvex", "Zylo"];
 function fakeName() {
+  if (R() < .3) return pick(PSEUDOS);
   const n = DATA.names; const r = R();
   if (r < .45) return pick(n.gamertagWords);
   if (r < .8) return pick(n.prefixes) + pick(n.suffixes);
@@ -3735,7 +3738,7 @@ function flag(code) { if (!code || code.length !== 2) return ""; return String.f
 const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
-  setData, newGame, newCareer, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
+  setData, newGame, newCareer, PSEUDOS, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
   nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign, intelOf,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
@@ -5635,7 +5638,8 @@ function vStartP() {
     <section class="panel"><div class="pb grid" style="gap:16px">
       <div class="lab">1 · Ton joueur</div>
       <div class="row wrap" style="gap:12px;align-items:flex-end">
-        <label class="grid" style="gap:6px;flex:1 1 220px"><span class="dim">Pseudo</span><input class="inp" id="pname" maxlength="16" value="${esc(st.name)}" placeholder="Ton pseudo"></label>
+        <div class="grid" style="gap:6px;flex:1 1 260px"><span class="dim">Pseudo</span><div class="row" style="gap:6px"><input class="inp" id="pname" maxlength="16" value="${esc(st.name)}" placeholder="Ton pseudo" style="flex:1"><button class="btn" data-act="pRandName" title="Pseudo au hasard">Au hasard</button></div>
+          <div class="chips">${pseudoIdeas().map(n => `<button class="chip" data-act="pName" data-v="${esc(n)}">${esc(n)}</button>`).join("")}<button class="chip" data-act="pIdeas" title="Autres idées">Autres idées</button></div></div>
         <label class="grid" style="gap:6px"><span class="dim">Nationalité</span><select class="sel" id="pnat">${NAT_LIST.map(([c, l]) => `<option value="${c}" ${st.nat === c ? "selected" : ""}>${E.flag(c)} ${l}</option>`).join("")}</select></label>
         <div class="grid" style="gap:6px"><span class="dim">Âge</span><div class="chips">${[17, 18, 19, 20, 21].map(a => `<button class="chip" data-act="pStart" data-k="age" data-v="${a}" aria-pressed="${st.age === a}">${a} ans</button>`).join("")}</div></div>
       </div>
@@ -5648,6 +5652,11 @@ function vStartP() {
       <div class="row wrap"><button class="btn pri" data-act="startCareer" ${ok ? "" : "disabled"}>Commencer ma carrière</button>${ok ? "" : '<span class="dim">Choisis un pseudo pour commencer.</span>'}${loadSave() ? '<span class="dim">Ta partie actuelle sera remplacée (pense à l\'enregistrer dans un emplacement).</span>' : ""}</div>
     </div></section>
   </div>`;
+}
+// Idées de pseudos : 6 tirées au hasard parmi la centaine du jeu, renouvelées à la demande.
+function pseudoIdeas() {
+  if (!ui.start.ideas) { const a = E.PSEUDOS.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } ui.start.ideas = a.slice(0, 6); }
+  return ui.start.ideas;
 }
 function modeSwitch() {
   const m = ui.start.mode || "manager";
@@ -6032,6 +6041,9 @@ Object.assign(ACT, {
     else st[d.k] = d.k === "age" ? Number(d.v) : d.v;
     render();
   },
+  pRandName() { ui.start.p.name = E.PSEUDOS[Math.floor(Math.random() * E.PSEUDOS.length)]; render(); },
+  pName(d) { ui.start.p.name = d.v; render(); },
+  pIdeas() { ui.start.ideas = null; render(); },
   startCareer() {
     const st = ui.start.p; if (!st || st.name.trim().length < 2) return;
     if (loadSave() && !confirm("Commencer une carrière ? La partie en cours sera remplacée (pense à l'enregistrer dans un emplacement).")) return;

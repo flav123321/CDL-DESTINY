@@ -330,7 +330,10 @@ function newGame(data, opts) {
 const NATS = ["US", "US", "US", "US", "US", "CA", "CA", "GB", "GB", "FR", "ES", "AU", "MX", "DE", "NL", "BE"];
 function pickRoles(n) { const r = shuffle(["SMG", "FSMG", "AR", "FAR"]); while (r.length < n) r.push(pick(ROLE_KEYS)); return r; }
 function prestigeRank(S, id) { return S.order.slice().sort((a, b) => S.teams[b].prestige - S.teams[a].prestige).indexOf(id); }
+// Pseudos inventés (aucun vrai joueur) : proposés à la création du joueur et utilisés pour les joueurs générés.
+const PSEUDOS = ["Arkyx", "Brakus", "Brelto", "Brixo", "Brovak", "Burzo", "Calyx", "Celvo", "Crexon", "Dravik", "Draxen", "Drevyn", "Drozen", "Dyxen", "Elvyx", "Faylox", "Felvo", "Fenrox", "Frazix", "Garvo", "Glyvo", "Gorvex", "Gremz", "Halvix", "Hexlo", "Hyvex", "Ilvok", "Jaxzo", "Jextro", "Junzo", "Kaelzz", "Kazrik", "Kaztro", "Kolvex", "Krayzen", "Krivo", "Kroxx", "Kylvar", "Kylzo", "Larkz", "Lumyx", "Lyzar", "Mirkz", "Morvak", "Movix", "Moxxy", "Myrrex", "Nalzo", "Nexil", "Noktal", "Noxyy", "Nyxto", "Ombrax", "Orvix", "Ozrik", "Ozzen", "Pexar", "Phaxo", "Plazmo", "Pyrrox", "Quazar", "Quenzo", "Quiro", "Rafzo", "Ravexo", "Rexyn", "Rizlo", "Saxxo", "Skrilo", "Skyvo", "Snaxe", "Spexo", "Strezo", "Strovo", "Sylox", "Talvyr", "Tazmo", "Tazrel", "Torvak", "Torzo", "Trazen", "Trexil", "Treyvo", "Tyrvo", "Valkor", "Valyx", "Vanzo", "Velkro", "Vexhal", "Vixel", "Vortyx", "Vyntra", "Wexar", "Wilvo", "Xalvo", "Xenrok", "Ylvox", "Yxtrem", "Zantix", "Zarvo", "Zephyro", "Zerkan", "Zirko", "Zulvex", "Zylo"];
 function fakeName() {
+  if (R() < .3) return pick(PSEUDOS);
   const n = DATA.names; const r = R();
   if (r < .45) return pick(n.gamertagWords);
   if (r < .8) return pick(n.prefixes) + pick(n.suffixes);
@@ -3028,7 +3031,7 @@ function flag(code) { if (!code || code.length !== 2) return ""; return String.f
 const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
-  setData, newGame, newCareer, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
+  setData, newGame, newCareer, PSEUDOS, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
   nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign, intelOf,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
