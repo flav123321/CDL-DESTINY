@@ -266,10 +266,11 @@ function fightRating(p, mode, mapIdx) {
 }
 
 /* ---------- Monde ---------- */
-function newGame(data, opts) {
+// Monde commun aux deux modes : équipes CDL et Challengers, agents libres.
+function buildWorld(data) {
   DATA = data;
   const S = {
-    v: 1, season: data.season || 2027, date: "2026-12-05", manager: opts.managerName || "Manager",
+    v: 1, season: data.season || 2027, date: "2026-12-05", manager: "Manager", mode: "manager",
     userTeam: null, teams: {}, players: {}, order: [], chOrder: [],
     inbox: [], news: [], results: [], ledger: [], money: 0, fans: 0,
     sponsors: [], staff: {}, facility: 1, calendar: [], qual: null, bracket: null, points: {},
@@ -306,6 +307,11 @@ function newGame(data, opts) {
   for (const fa of data.teams.freeAgents) { const p = makePlayer({ name: fa.name, nat: fa.nat, base: base20(fa.rating), real: true, age: ri(21, 29) }); S.players[p.id] = p; }
   for (let i = 0; i < 16; i++) { const p = makePlayer({ name: uniqueName(S), base: rnd(8, 12.5), age: ri(17, 24), nat: pick(NATS) }); S.players[p.id] = p; }
   for (const id of S.order) S.teams[id].cash = 1000000;
+  return S;
+}
+function newGame(data, opts) {
+  const S = buildWorld(data);
+  S.manager = opts.managerName || "Manager";
   // Équipe du joueur
   const ut = S.teams[opts.teamId];
   if (opts.rename && opts.rename.name) { ut.name = opts.rename.name; ut.tag = (opts.rename.tag || ut.tag).toUpperCase().slice(0, 4); if (opts.rename.color) ut.color = opts.rename.color; }
@@ -351,6 +357,8 @@ function aiTactics() {
     maps: {},
   };
 }
+// Équipe suivie : celle du manager, ou celle du joueur en mode carrière.
+function followTid(S) { if (S.mode === "player") { const p = S.players[S.me]; return p && p.teamId && !p.retired ? p.teamId : null; } return S.userTeam; }
 function starters(S, tid) { return S.teams[tid].roster.slice(0, 4).map(id => S.players[id]).filter(Boolean); }
 function igl(S, tid) { return starters(S, tid).find(p => p.igl) || starters(S, tid)[0]; }
 function teamNote(S, tid) {
@@ -626,6 +634,7 @@ function marketingCampaign(S) {
 /* ---------- Avancer le temps ---------- */
 // Avance d'un jour. Retourne { stop, why } : on s'arrête sur un match du joueur, un message à traiter, ou un nouvel événement.
 function userMatchToday(S) {
+  if (S.mode === "player") return careerMatchToday(S);
   const e = nextEvent(S); if (!e || e.date !== S.date) return null;
   const p = pairingsFor(S, e).find(x => x.includes(S.userTeam));
   return p ? { e, a: p[0], b: p[1], firstTo: firstToFor(e), label: eventName(S, e) } : null;
@@ -643,6 +652,7 @@ function pairingsFor(S, e) {
 }
 function continueGame(S, userSeries, opts) {
   // Joue le jour courant si besoin, puis avance d'un jour (oneDay) ou jusqu'au prochain arrêt.
+  if (S.mode === "player") return careerContinue(S, userSeries, opts);
   const log = [], oneDay = opts && opts.oneDay;
   ensureAll(S);
   for (let guard = 0; guard < 400; guard++) {
@@ -761,7 +771,7 @@ function scrimDay(S) {
     ser.maps.push({ mode: sim.mode, map: sim.map, score: sim.score.slice(), winner: sim.winner });
     ser.wins[sim.winner]++;
     for (const sd of sim.sides) for (const p of sd.players) {
-      const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, side: sd.id });
+      const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, side: sd.id, role: p.role });
       st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj;
     }
     // Tester ses tactiques : le rodage et la maîtrise du mode montent.
@@ -1162,6 +1172,7 @@ const WEAPONS = {
   AR: { label: "AR", dps: d => d <= 22 ? 260 : d <= 40 ? 260 - (d - 22) * 2.5 : 210, range: 48 },
   SMG: { label: "SMG", dps: d => d <= 10 ? 340 : d <= 22 ? 340 - (d - 10) * 9 : Math.max(110, 232 - (d - 22) * 7), range: 40 },
 };
+const INDIV = .3; // poids du niveau individuel à l'intérieur d'une équipe
 const SLOT_OF = { SMG: "entry", FSMG: "flank", AR: "long", FAR: "support" };
 
 function mapSpread() { const r = DATA && DATA.rules && DATA.rules.simulation; return (r && r.mapSpread) || 9; }
@@ -1198,6 +1209,9 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
         };
       }),
     };
+    // Les meilleurs joueurs d'une équipe font plus de kills que les autres, sans changer le niveau moyen de l'équipe.
+    s.aimMean = s.players.reduce((a, q) => a + q.aim, 0) / Math.max(1, s.players.length);
+    for (const q of s.players) { q.rel = q.aim - s.aimMean; q.react = clamp(q.react - q.rel * .06, .15, .44); }
     const sc = [.45, .7, 1, 1.35, 1.7][s.set.spread];
     for (const q of s.players) { q.jit.x *= sc; q.jit.y *= sc; }
     s.utilF = [1.35, 1.15, 1, .8, .65][s.set.util];
@@ -1210,6 +1224,11 @@ function createMapSim(S, mode, mapName, ids, plans, mapIdx) {
   for (const i of [0, 1]) syncStyle(sim, i);
   if (mode === "SND") resetRound(sim); else for (const s of sim.sides) s.players.forEach((p, k) => spawnAt(sim, p, k));
   ev(sim, "info", `${E_MODES[mode]} sur ${mapName}.`);
+  // Carrière joueur : on suit le joueur humain, avec 2 à 4 moments clés par map.
+  if (S.mode === "player") {
+    const fp = sim.sides[0].players.concat(sim.sides[1].players).find(q => q.id === S.me);
+    if (fp) { sim.focus = fp; sim.momentsLeft = ri(2, 4); sim.momentNext = mode === "SND" ? 0 : rnd(30, 90); sim.autoMoment = true; sim.momentLog = []; sim.lastRoundMoment = -9; }
+  }
   return sim;
 }
 const E_MODES = { HP: "Hardpoint", SND: "Search & Destroy", HJK: "Hijack" };
@@ -1352,7 +1371,8 @@ function goalBase(sim, s, p) {
 function stepMap(sim, dt) {
   dt = dt || .5;
   if (sim.done) return;
-  sim.t += dt;
+  if (sim.moment && !sim.autoMoment) return; // on attend la décision du joueur
+  sim.t += dt; sim.dt = dt;
   const A = sim.sides[0], B = sim.sides[1];
   for (const s of sim.sides) { s.mom *= Math.pow(.985, dt * 2); s.tilt *= Math.pow(.995, dt * 2); }
   if (sim.mode === "HP") hpTick(sim, dt);
@@ -1381,10 +1401,13 @@ function stepMap(sim, dt) {
       if (goal) p.hunt = (p.hunt || 0) + dt; else p.hunt = 0;
       if (goal && p.hunt > 6) { goal = null; if (p.hunt > 9) p.hunt = 0; } // ne pas courir après quelqu'un sans fin
     }
-    moveToward(sim.L, p, goal ? { x: goal.x, y: goal.y } : goalFor(sim, s, p), sp * dt);
+    const og = p.order && p.order.until > sim.t ? orderGoal(sim, p) : null;
+    if (og === "stay") continue;
+    moveToward(sim.L, p, og || (goal ? { x: goal.x, y: goal.y } : goalFor(sim, s, p)), sp * dt * (og && p.order.fast ? 1.08 : 1));
   }
   // Repérage et tirs
   combat(sim, dt);
+  if (sim.focus) momentTick(sim);
   // Récupération de la vie
   for (const s of sim.sides) for (const p of s.players) if (p.alive && sim.t - p.lastHit > 4.5) p.hp = Math.min(HPMAX, p.hp + 60 * dt);
 }
@@ -1434,6 +1457,7 @@ function combat(sim, dt) {
       if (!los(L, p, e)) continue;
       // Chance de repérer : la distance, la lecture de jeu du joueur, la discrétion (créativité) de la cible.
       let ch = dt * (2.4 - d / 26) * (.9 + p.iq * .2) * (e.slot === "flank" ? 1.02 - e.cr * .2 : 1);
+      if (e.order && e.order.until > sim.t) ch *= e.order.vis || 1; // moment clé : discret ou très exposé
       if (e.tgt === p) ch *= 2.2; // il me tire dessus
       if (sim.mode === "HP" && sim.holder === e.side && e.inHill) ch *= 1.7; // les joueurs dans la zone sont à une place connue
       if (d < 6) ch = Math.max(ch, .9); // à bout portant, on se voit forcément
@@ -1449,6 +1473,8 @@ function combat(sim, dt) {
     const e = p.tgt, s = sim.sides[p.side];
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     let acc = (sim.mode === "SND" ? .4 + p.aim * .24 : .45 + p.aim * .16) + s.day + (s.swing || 0) + s.mom - s.tilt * .02 + pa[p.side] + (p.accMod || 0) + (s.set ? setComp(sim.mode, s.set) : 0);
+    if (p.order && p.order.until > sim.t) acc += p.order.acc || 0;
+    acc += (p.rel || 0) * INDIV;
     if (e.tgt !== p) acc += .08;                           // la cible ne me voit pas
     if (sim.mode === "SND") { const al = aliveOf(s).length, en = aliveOf(sim.sides[1 - p.side]).length; if (al === 1 && en > 1) acc += (p.cl - .55) * .25; }
     acc -= e.mv * .06;                                      // une cible mobile est plus dure à toucher
@@ -1511,6 +1537,172 @@ function kill(sim, k, v, wpn, d) {
   // Le tilt monte chez l'équipe qui perd ses joueurs.
   const s = sim.sides[v.side]; s.tilt = clamp(s.tilt + .08 * (1.3 - v.tiltR), 0, 2.5);
   sim.sides[k.side].mom = clamp(sim.sides[k.side].mom + .004, -.03, .03); s.mom = clamp(s.mom - .003, -.03, .03);
+}
+/* ---------- Carrière joueur : moments clés ----------
+   Le match s'arrête quand le joueur suivi a une décision importante. Chaque choix lui donne une consigne pour
+   quelques secondes : où aller, à quel point il s'expose (vis) et un bonus ou malus de précision selon ses
+   attributs et la situation. Le reste se joue dans la simulation, visible sur la carte. */
+const nA = v => clamp((v * 20 - 12) / 6, -1.4, 1.4);          // attribut (0-1) ramené autour de 0
+const aimN = p => clamp((p.aim - .6) / .2, -1.4, 1.4);
+function momentDefs(sim, fp, type) {
+  const me = sim.sides[fp.side], op = sim.sides[1 - fp.side];
+  const myA = aliveOf(me).length, opA = aliveOf(op).length;
+  const att = sim.mode === "SND" && sim.att === fp.side;
+  const ens = aliveOf(op);
+  const split = ens.length >= 2 ? Math.max(...ens.map(a => Math.max(...ens.map(b => Math.hypot(a.x - b.x, a.y - b.y))))) : 0;
+  const holding = sim.holder === fp.side;
+  const C = (id, label, desc, kind, acc, attrs, sit, o) => Object.assign({ id, label, desc, kind, acc: acc + attrs.reduce((a, x) => a + x, 0) / attrs.length * .04, sit: sit || 0, vis: 1, dur: 22 }, o || {});
+  switch (type) {
+    case "clutch": return {
+      title: `${myA}v${opA} : tu es le dernier en vie`, sub: att ? (sim.planted ? "La bombe est posée. Il faut tenir." : "La bombe n'est pas posée et le temps file.") : (sim.planted ? "La bombe est posée : il faut désamorcer." : "Les attaquants n'ont pas encore posé."),
+      choices: [
+        C("duels", "Aller chercher les duels", "Tu prends l'initiative, un adversaire à la fois.", "enemy", .03, [aimN(fp), nA(fp.mv)], (split > 18 ? .035 : -.01) - (opA >= 3 ? .025 : 0), { vis: 1.25, dur: 26 }),
+        C("obj", att ? (sim.planted ? "Protéger la bombe" : "Foncer poser la bombe") : (sim.planted ? "Désamorcer" : "Tenir le site"), att ? "Tu joues l'objectif, quitte à prendre un duel en mauvaise position." : "Tu restes sur l'objectif, l'adversaire doit venir à toi.", "obj", .03, [nA(fp.cl), nA(fp.iq)], att ? (sim.planted ? .04 : (sim.rt > 60 ? .02 : -.01)) : (sim.planted ? -.015 : .02), { dur: 30 }),
+        C("hide", "Te cacher et attendre l'erreur", "Discret, tu laisses venir et tu punis.", "stay", .05, [nA(fp.cr), nA(fp.cl)], att ? (sim.planted ? .02 : -.06) : (sim.planted ? -.07 : .03), { vis: .5, dur: 28 }),
+      ] };
+    case "retake": return {
+      title: "Bombe posée : retake", sub: `${myA} de ton côté contre ${opA}.`,
+      choices: [
+        C("ninja", "Désamorcer tout de suite", "Tu tentes le désamorçage discret avant qu'ils te voient.", "bomb", 0, [nA(fp.cr), nA(fp.mv)], opA <= 1 ? .045 : opA >= 3 ? -.05 : 0, { vis: .8, dur: 20 }),
+        C("clear", "Nettoyer avant de désamorcer", "Tu cherches les poseurs d'abord.", "enemy", .035, [aimN(fp)], opA >= 3 ? -.02 : .01, { vis: 1.15 }),
+        C("group", "Attendre tes coéquipiers", "Vous reprenez le site ensemble.", "trade", .045, [nA(fp.iq)], (myA <= 1 ? -.07 : .015) - (sim.rt - sim.plantT > 25 ? .03 : 0)),
+      ] };
+    case "open_att": return {
+      title: `Round ${sim.round + 1} : tu ouvres le jeu en attaque`, sub: "Comment tu joues ce round ?",
+      choices: [
+        C("entry", "Prendre le premier duel", "Tu entres en premier pour créer l'espace.", "enemy", .025, [aimN(fp), nA(fp.mv)], fp.role === "SMG" ? .02 : -.01, { vis: 1.2 }),
+        C("lurk", "Partir seul de l'autre côté", "Tu prends à revers pendant que l'équipe attire l'attention.", "flank", .035, [nA(fp.cr), nA(fp.mv)], fp.role === "FSMG" ? .02 : 0, { vis: .6, dur: 32 }),
+        C("trade", "Jouer avec l'équipe", "Tu restes derrière un coéquipier pour échanger les kills.", "trade", .03, [nA(fp.iq), nA(fp.ut)], fp.role === "FAR" || fp.role === "AR" ? .02 : 0, { dur: 26 }),
+      ] };
+    case "open_def": return {
+      title: `Round ${sim.round + 1} : tu défends`, sub: "Où tu te places ?",
+      choices: [
+        C("push", "Aller chercher l'info tôt", "Tu avances pour prendre le premier kill.", "enemy", .02, [aimN(fp), nA(fp.mv)], fp.role === "SMG" || fp.role === "FSMG" ? .015 : -.015, { vis: 1.2, dur: 18 }),
+        C("anchor", "Tenir ton angle", "Tu ne bouges pas, l'attaque doit passer par toi.", "stay", .045, [nA(fp.iq), nA(fp.cl)], fp.role === "AR" ? .02 : 0, { vis: .8, dur: 26 }),
+        C("rotate", "Lire le jeu et tourner", "Tu attends l'info et tu rejoins le site attaqué.", "obj", .035, [nA(fp.iq)], 0, { dur: 28 }),
+      ] };
+    case "rotation": return {
+      title: `La zone P${sim.hill + 1} va tourner`, sub: holding ? "Ton équipe tient la zone." : "L'adversaire tient la zone.",
+      choices: [
+        C("early", "Partir tôt sur la prochaine zone", "Tu prépares la prochaine zone avant tout le monde.", "next", .045, [nA(fp.iq), nA(fp.mv)], holding ? -.02 : .02, { dur: 26 }),
+        C("stay", "Tenir la zone jusqu'au bout", "Chaque seconde compte, tu restes dedans.", "obj", .035, [nA(fp.cl), aimN(fp)], holding ? .03 : -.02, { dur: 22 }),
+        C("spawns", "Couper les spawns adverses", "Tu pousses loin pour bloquer leurs réapparitions.", "spawn", .025, [aimN(fp), nA(fp.cr)], fp.role === "SMG" || fp.role === "FSMG" ? .015 : -.01, { vis: 1.15, dur: 25 }),
+      ] };
+    case "break": return {
+      title: `L'adversaire tient la zone P${sim.hill + 1}`, sub: `${myA} de ton équipe en vie.`,
+      choices: [
+        C("wait", "Attendre les autres et casser ensemble", "Vous entrez à plusieurs, les kills s'échangent mieux.", "trade", .05, [nA(fp.iq)], myA >= 4 ? .02 : -.01, { dur: 18 }),
+        C("now", "Entrer tout de suite", "Chaque seconde de zone adverse coûte cher.", "obj", .01, [aimN(fp), nA(fp.mv)], opA <= 2 ? .03 : -.015, { vis: 1.2, dur: 15 }),
+        C("flank", "Prendre la zone par le flanc", "Tu passes par le côté pour surprendre.", "flank", .035, [nA(fp.cr), nA(fp.mv)], 0, { vis: .7, dur: 20 }),
+      ] };
+    case "lowhp": return {
+      title: "Tu es touché", sub: `Il te reste ${Math.max(1, Math.round(fp.hp))} points de vie en plein duel.`,
+      choices: [
+        C("back", "Te replier pour te soigner", "Tu coupes l'angle et tu reviens plein de vie.", "back", 0, [nA(fp.mv)], .02, { vis: .55, dur: 6 }),
+        C("finish", "Finir le duel", "Tu restes et tu tires.", "stay", .03, [aimN(fp)], (fp.hp - 45) / 250 + (fp.tgt && fp.tgt.hp < 60 ? .03 : -.02), { dur: 5 }),
+      ] };
+    case "spike": return {
+      title: "Bataille pour le Data Spike", sub: holding ? "Ton équipe pousse le Spike." : "L'adversaire a le Spike.",
+      choices: [
+        C("jump", "Sauter sur le Spike", "Tu vas au contact pour le reprendre ou le pousser.", "obj", .01, [nA(fp.mv), aimN(fp)], holding ? .02 : -.01, { vis: 1.25, dur: 18 }),
+        C("cover", "Couvrir de loin", "Tu tiens une ligne et tu tires sur ceux qui approchent.", "stay", .055, [aimN(fp), nA(fp.iq)], fp.wpn === "AR" ? .02 : -.02, { vis: .85, dur: 18 }),
+        C("flank", "Contourner par le côté", "Tu les prends à revers autour du Spike.", "flank", .035, [nA(fp.cr)], 0, { vis: .7, dur: 22 }),
+      ] };
+  }
+  return null;
+}
+function detectMoment(sim, fp) {
+  const me = sim.sides[fp.side], op = sim.sides[1 - fp.side];
+  const myA = aliveOf(me).length, opA = aliveOf(op).length;
+  if (sim.mode === "SND") {
+    if (sim.lastRoundMoment === sim.round) return null;
+    if (myA === 1 && opA >= 1 && (opA >= 2 || me.players.filter(p => !p.alive).length >= 2)) return "clutch";
+    if (sim.att !== fp.side && sim.planted && myA <= 3 && opA >= 1) return "retake";
+    if (sim.rt < 3 && sim.openRoll !== sim.round) { sim.openRoll = sim.round; if (R() < .3) return sim.att === fp.side ? "open_att" : "open_def"; }
+    return null;
+  }
+  const k = (sim.dt || .5) / .5; // mêmes chances en direct (pas de 0,25 s) et en simulation rapide (0,5 s)
+  if (fp.hp < 45 && fp.tgt && fp.tgt.alive && R() < .05 * k) return "lowhp";
+  if (sim.mode === "HP") {
+    if (sim.hillT > 38 && sim.hillT < 47 && R() < .06 * k) return "rotation";
+    const H = sim.L.hills[sim.hill];
+    if (sim.holder === 1 - fp.side && myA >= 3 && Math.hypot(fp.x - H.x, fp.y - H.y) < 32 && R() < .025 * k) return "break";
+  }
+  if (sim.mode === "HJK" && !(sim.pause > 0) && Math.hypot(fp.x - sim.spike.x, fp.y - sim.spike.y) < 24 && (sim.contested || sim.holder >= 0) && R() < .03 * k) return "spike";
+  return null;
+}
+function momentTick(sim) {
+  const fp = sim.focus;
+  if (fp.order) checkOrder(sim, fp);
+  if (sim.done || sim.moment || sim.momentsLeft <= 0 || sim.t < sim.momentNext || !fp.alive || fp.order) return;
+  const type = detectMoment(sim, fp); if (!type) return;
+  const m = momentDefs(sim, fp, type); if (!m) return;
+  // Indice : la lecture de jeu du joueur rend l'estimation plus ou moins fiable.
+  const noise = (1.1 - fp.iq) * .05;
+  for (const c of m.choices) { c.total = c.acc + c.sit; c.seen = c.total + gauss() * noise; c.hint = c.seen > .085 ? "good" : c.seen > .045 ? "mid" : "bad"; }
+  m.type = type; m.t = sim.t; m.round = sim.round;
+  sim.moment = m; sim.momentsLeft--;
+  sim.momentNext = sim.t + (sim.mode === "SND" ? 0 : rnd(55, 95));
+  if (sim.mode === "SND") sim.lastRoundMoment = sim.round;
+  ev(sim, "moment", `Moment clé pour ${fp.name} : ${m.title}.`, { side: fp.side });
+  if (sim.autoMoment) resolveMoment(sim, autoChoice(sim, m));
+}
+// En simulation rapide, le joueur décide seul : le bon choix est plus probable s'il lit bien le jeu.
+function autoChoice(sim, m) { return m.choices.slice().sort((a, b) => b.seen - a.seen)[R() < .55 + sim.focus.iq * .35 ? 0 : ri(0, m.choices.length - 1)].id; }
+function resolveMoment(sim, choiceId) {
+  const m = sim.moment; if (!m) return null;
+  const c = m.choices.find(x => x.id === choiceId) || m.choices[0];
+  const fp = sim.focus, me = fp.side;
+  fp.order = { kind: c.kind, acc: clamp(c.total, -.05, .12), vis: c.vis, until: sim.t + c.dur, fast: c.kind !== "stay" && c.kind !== "back", t0: sim.t, k0: fp.k, d0: fp.d, obj0: fp.obj, s0: sim.score.slice(), round: sim.round, type: m.type, label: c.label, title: m.title, total: c.total, auto: sim.autoMoment };
+  if (c.kind === "back") fp.tgt = null;
+  sim.moment = null;
+  ev(sim, "moment", `${fp.name} : « ${c.label} ».`, { side: me });
+  return c;
+}
+function orderGoal(sim, p) {
+  const o = p.order, L = sim.L, i = p.side, en = sim.sides[1 - i].players.filter(e => e.alive);
+  const near = en.length ? en.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] : null;
+  const ownX = sim.mode === "SND" ? (sim.att === i ? 6 : 94) : (i === 0 ? 6 : 94), enX = 100 - ownX;
+  switch (o.kind) {
+    case "stay": return p.tgt ? "stay" : (sim.mode === "SND" ? "stay" : null);
+    case "enemy": return near ? { x: near.x, y: near.y } : null;
+    case "bomb": return sim.bomb ? { x: sim.bomb.x, y: sim.bomb.y } : null;
+    case "obj":
+      if (sim.mode === "HP") return L.hills[sim.hill];
+      if (sim.mode === "HJK") return sim.spike;
+      if (sim.planted) return sim.bomb;
+      return L.sites[sim.att === i ? sim.site : (sim.seenSite || sim.site)];
+    case "next": return sim.mode === "HP" ? L.hills[(sim.hill + 1) % 5] : null;
+    case "spawn": { const H = L.hills[sim.hill]; return { x: H.x + (enX - H.x) * .45, y: H.y }; }
+    case "back": return { x: p.x + (ownX - p.x) * .5, y: p.y };
+    case "trade": { const mate = sim.sides[i].players.filter(q => q.alive && q !== p).sort((a, b) => Math.abs(a.x - enX) - Math.abs(b.x - enX))[0]; return mate ? { x: mate.x + (ownX - mate.x) * .06, y: mate.y + 2 } : null; }
+    case "flank": {
+      const tgt = sim.mode === "HP" ? L.hills[sim.hill] : sim.mode === "HJK" ? sim.spike : L.sites[sim.site];
+      const yy = (en.length ? en.reduce((a, e) => a + e.y, 0) / en.length : 30) < 30 ? 51 : 9;
+      if (sim.t - o.t0 < o.until - o.t0 - 9 && Math.abs(p.y - yy) > 6 && Math.hypot(p.x - tgt.x, p.y - tgt.y) > 14) return { x: (p.x + tgt.x) / 2, y: yy };
+      return tgt;
+    }
+  }
+  return null;
+}
+function checkOrder(sim, fp) {
+  const o = fp.order;
+  const roundOver = sim.mode === "SND" && (sim.round !== o.round || sim.done);
+  const died = fp.d > o.d0;
+  if (!(sim.t >= o.until || roundOver || died || sim.done)) return;
+  const kills = fp.k - o.k0, i = fp.side;
+  let grade;
+  if (sim.mode === "SND") {
+    const r = sim.rounds[o.round];
+    if (r) grade = r.w === i ? 2 : kills >= 2 ? 1 : 0;
+    else grade = kills >= 1 && !died ? (kills >= 2 ? 2 : 1) : (o.kind === "back" && !died ? 1 : 0);
+  } else {
+    const d = (sim.score[i] - o.s0[i]) - (sim.score[1 - i] - o.s0[1 - i]);
+    grade = (kills >= 2 && !died) || (kills >= 1 && d > 8) || (d >= 15 && !died) ? 2 : (kills >= 1 || d > 0 || (o.kind === "back" && !died)) ? 1 : 0;
+  }
+  fp.order = null;
+  sim.momentLog.push({ type: o.type, title: o.title, label: o.label, grade, kills, died, auto: !!o.auto, total: o.total });
+  ev(sim, "moment", grade === 2 ? `Moment clé réussi : ${fp.name}${kills ? ` (${kills} kill${kills > 1 ? "s" : ""})` : ""} !` : grade === 1 ? `Moment clé correct pour ${fp.name}.` : `Moment clé raté pour ${fp.name}.`, { side: i, grade });
 }
 function finishMap(sim, w) { if (sim.done) return; sim.done = true; sim.winner = w; ev(sim, "end", `${sim.sides[w].tag} remporte ${sim.map} (${sim.score[0]}-${sim.score[1]}).`, { side: w }); }
 
@@ -1685,8 +1877,9 @@ function recordMap(S, ser, sim) {
   ser.maps.push({ mode: sim.mode, map: sim.map, score: sim.score.slice(), winner: sim.winner, rounds: sim.rounds || null,
     plans: sim.sides.map(s => s.plan.main || `${s.plan.att}/${s.plan.def}`), start: startPlans });
   ser.wins[sim.winner]++;
+  if (sim.momentLog && sim.momentLog.length) { ser.moments = (ser.moments || []).concat(sim.momentLog.map(m => Object.assign({ map: ser.maps.length }, m))); }
   for (const s of sim.sides) for (const p of s.players) {
-    const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, dmg: 0, side: s.id });
+    const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, dmg: 0, side: s.id, role: p.role });
     st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; st.dmg += p.dmg;
     if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj;
   }
@@ -1711,9 +1904,11 @@ function simSeries(S, a, b, firstTo, label) {
   while (!ser.done) recordMap(S, ser, runMap(mapSimFor(S, ser)));
   return ser;
 }
+// K/D attendu selon le rôle : un SMG d'entrée meurt plus qu'un AR qui tient ses lignes, la note en tient compte.
+const ROLE_KD = { SMG: .8, FSMG: .88, AR: 1.25, FAR: 1.15 };
 function matchRating(st) {
-  const m = Math.max(1, st.maps);
-  return r1(clamp(6.2 + clamp((st.k - st.d) / Math.max(1, st.k + st.d) * 6.5, -3, 3) + (st.hp || 0) / m * .006 + st.obj * .25 / m + st.fb * .12, 3, 10));
+  const m = Math.max(1, st.maps), k = st.k / (ROLE_KD[st.role] || 1);
+  return r1(clamp(6.2 + clamp((k - st.d) / Math.max(1, k + st.d) * 6.5, -3, 3) + (st.hp || 0) / m * .006 + st.obj * .25 / m + st.fb * .12, 3, 10));
 }
 function applySeries(S, ser) {
   for (const [pid, st] of Object.entries(ser.stats)) {
@@ -1753,17 +1948,17 @@ function applySeries(S, ser) {
 /* ---------- Jouer un jour d'événement ---------- */
 function playEvent(S, e, userSeries) {
   const out = { label: eventName(S, e), date: e.date, user: null, others: [] };
-  const pairs = pairingsFor(S, e);
+  const pairs = pairingsFor(S, e), ft = followTid(S);
   const winners = [];
   if (e.type === "qual" && e.round === 0) S.qual = Object.fromEntries(S.order.map(id => [id, { w: 0, l: 0, md: 0 }]));
   for (const [a, b] of pairs) {
     let ser;
-    if ((a === S.userTeam || b === S.userTeam) && userSeries) ser = userSeries;
+    if ((a === ft || b === ft) && userSeries) ser = userSeries;
     else ser = simSeries(S, a, b, firstToFor(e), out.label);
     applySeries(S, ser);
     const res = { label: out.label, date: e.date, a, b, wins: ser.wins.slice(), winner: ser.winner, maps: ser.maps, mvp: ser.mvp, stats: ser.stats };
     S.results.push(res);
-    if (a === S.userTeam || b === S.userTeam) { out.user = res; S.lastSeries = res; postMatchMail(S, res); }
+    if (ft && (a === ft || b === ft)) { out.user = res; out.ser = ser; S.lastSeries = res; if (S.mode !== "player") postMatchMail(S, res); }
     else {
       out.others.push(res);
       // Actualités de la ligue : surprises, balayages, grosses performances.
@@ -1792,13 +1987,15 @@ function openMajor(S, mi) {
   const t = qualTable(S).map(r => r.id);
   const seeds = t.slice(0, 8);
   S.bracket = { kind: "major", major: mi, name: SEASON_DATES.majors[mi].name, seeds, out: t.slice(8), stage: 0, rounds: [[[seeds[0], seeds[7]], [seeds[3], seeds[4]], [seeds[1], seeds[6]], [seeds[2], seeds[5]]]], results: [[], [], []], losers: [[], [], []] };
-  const u = seeds.indexOf(S.userTeam);
-  msg(S, { from: "CDL", subject: `${SEASON_DATES.majors[mi].name} : ${u >= 0 ? `qualifiés (tête de série ${u + 1})` : "pas qualifiés"}`, kind: "comp", body: u >= 0 ? `${S.teams[S.userTeam].name} jouera le ${SEASON_DATES.majors[mi].name} à ${SEASON_DATES.majors[mi].city}. Quart de finale le ${fmtDate(S.calendar.find(x => x.type === "lan" && x.major === mi).date, true)}.` : `Ton équipe finit ${t.indexOf(S.userTeam) + 1}e des qualifs et ne joue pas la phase finale. Elle marque 0 point CDL sur ce Major.` });
+  const ft = followTid(S), u = seeds.indexOf(ft);
+  if (S.mode === "player" && !(ft && S.teams[ft].div === "CDL")) return;
+  msg(S, { from: "CDL", subject: `${SEASON_DATES.majors[mi].name} : ${u >= 0 ? `qualifiés (tête de série ${u + 1})` : "pas qualifiés"}`, kind: "comp", body: u >= 0 ? `${S.teams[ft].name} jouera le ${SEASON_DATES.majors[mi].name} à ${SEASON_DATES.majors[mi].city}. Quart de finale le ${fmtDate(S.calendar.find(x => x.type === "lan" && x.major === mi).date, true)}.` : `Ton équipe finit ${t.indexOf(ft) + 1}e des qualifs et ne joue pas la phase finale. Elle marque 0 point CDL sur ce Major.` });
 }
 function openChamps(S) {
   const t = pointsTable(S).map(r => r.id).slice(0, 8);
   S.bracket = { kind: "champs", name: "Champs", seeds: t, out: [], stage: 0, rounds: [[[t[0], t[7]], [t[3], t[4]], [t[1], t[6]], [t[2], t[5]]]], results: [[], [], []], losers: [[], [], []] };
-  const u = t.indexOf(S.userTeam);
+  const ft = followTid(S), u = t.indexOf(ft);
+  if (S.mode === "player") { if (ft && S.teams[ft].div === "CDL") msg(S, { from: "CDL", subject: u >= 0 ? "Qualifiés pour les Champs !" : "Pas de Champs cette année", kind: "comp", body: u >= 0 ? `${S.teams[ft].name} est tête de série ${u + 1} des Champs au Texas.` : "Ton équipe ne fait pas partie des 8 meilleures au classement des points CDL." }); return; }
   checkSponsorGoals(S, { champsQualified: u >= 0 });
   msg(S, { from: "CDL", subject: u >= 0 ? "Qualifiés pour les Champs !" : "Pas de Champs cette année", kind: "comp", body: u >= 0 ? `${S.teams[S.userTeam].name} est tête de série ${u + 1} des Champs au Texas.` : "Ton équipe ne fait pas partie des 8 meilleures au classement des points CDL." });
 }
@@ -1824,10 +2021,11 @@ function advanceBracket(S, e, pairs, winners) {
     S.teams[champ].prestige = clamp(S.teams[champ].prestige + 2, 40, 99);
     for (const pid of S.teams[champ].roster) S.players[pid].car.titles++;
     addNews(S, `${S.teams[champ].name} remporte le ${B.name} !`);
-    const up = place[S.userTeam];
+    const up = place[followTid(S)];
     if (champ === S.userTeam) S.titles.push(`${B.name} ${S.season}`);
-    checkSponsorGoals(S, { majorPlace: up });
-    msg(S, { from: "CDL", subject: `${B.name} : ${S.teams[champ].name} titré`, kind: "comp", quiet: true, body: `Ton équipe termine ${up}e et marque ${P[up - 1] || 0} points CDL.` });
+    if (S.mode === "player") careerMajorDone(S, B.name, up, champ);
+    else checkSponsorGoals(S, { majorPlace: up });
+    if (up) msg(S, { from: "CDL", subject: `${B.name} : ${S.teams[champ].name} titré`, kind: "comp", quiet: true, body: `Ton équipe termine ${up}e et marque ${P[up - 1] || 0} points CDL.` });
     S.bracket = null;
     if (B.major === 3) openChamps(S);
   } else {
@@ -1837,6 +2035,7 @@ function advanceBracket(S, e, pairs, winners) {
     for (const pid of S.teams[champ].roster) S.players[pid].car.titles++;
     S.champion = champ;
     addNews(S, `${S.teams[champ].name} est champion CDL ${S.season} !`);
+    if (S.mode === "player") careerMajorDone(S, "Champs", place[followTid(S)], champ);
     S.bracket = null;
     endSeason(S);
   }
@@ -1964,6 +2163,7 @@ function scoutSet(S, tid) {
 /* ---------- Fin de saison ---------- */
 function endSeason(S) {
   S.phase = "offseason";
+  if (S.mode === "player") return careerEndSeason(S);
   const table = pointsTable(S);
   const rank = table.findIndex(r => r.id === S.userTeam) + 1;
   const ok = rank <= S.objective.rank;
@@ -1987,12 +2187,13 @@ function nextSeason(S) {
     // Nouveau jeu : la maîtrise des modes repart en partie à zéro.
     for (const m of Object.keys(p.mast)) p.mast[m] = clamp(Math.round(p.mast[m] * .7 + 18), 30, 90);
     p.form = 0; p.fatigue = 0; p.askedExt = false;
-    if (p.age >= 31 && R() < .35 && p.teamId !== S.userTeam) { p.retired = true; removeFromTeam(S, p); }
+    if (p.age >= 31 && R() < .35 && p.teamId !== S.userTeam && p.id !== S.me) { p.retired = true; removeFromTeam(S, p); }
   }
   for (const p of Object.values(S.players)) {
     if (!p.teamId || p.retired) continue;
     if (p.until < S.season) {
-      if (p.teamId === S.userTeam) { msg(S, { from: "Agent", subject: `${p.name} quitte l'équipe`, kind: "contract", body: `Le contrat de ${p.name} est terminé. Il est libre de signer ailleurs.` }); removeFromTeam(S, p); }
+      if (p.id === S.me) { const t = S.teams[p.teamId]; removeFromTeam(S, p); p.salary = 0; careerFreed(S, `Ton contrat avec ${t.name} est terminé. Tu es agent libre.`); }
+      else if (p.teamId === S.userTeam) { msg(S, { from: "Agent", subject: `${p.name} quitte l'équipe`, kind: "contract", body: `Le contrat de ${p.name} est terminé. Il est libre de signer ailleurs.` }); removeFromTeam(S, p); }
       else if (R() < .6) { p.until = S.season + ri(0, 2); }
       else removeFromTeam(S, p);
     }
@@ -2014,6 +2215,7 @@ function nextSeason(S) {
   ensureAll(S);
   S.date = `${S.season - 1}-12-05`;
   S.phase = "season"; S.champion = null; S.titles = S.titles || []; S.fans0 = S.fans;
+  if (S.mode === "player") { buildSeason(S); return careerNewSeason(S); }
   S.objective = objectiveFor(S);
   buildSeason(S);
   msg(S, { from: "Direction", subject: `Saison ${S.season}`, kind: "board", body: `Nouvelle saison, nouveau Call of Duty : la maîtrise des modes repart en partie à zéro.\n\nObjectif : ${S.objective.label}.` });
@@ -2071,7 +2273,7 @@ function openAcademy(S) {
   addNews(S, `${ut.name} lance son académie : ${t.name}.`);
   return null;
 }
-function userAcademies(S) { const ut = S.teams[S.userTeam]; return (ut.academies || (ut.academy ? [ut.academy] : [])).map(id => S.teams[id]).filter(Boolean); }
+function userAcademies(S) { const ut = S.teams[S.userTeam]; if (!ut) return []; return (ut.academies || (ut.academy ? [ut.academy] : [])).map(id => S.teams[id]).filter(Boolean); }
 function userAcademy(S) { return userAcademies(S)[0] || null; }
 // Académie (du joueur humain) où se trouve ce jeune, ou d'où il est prêté.
 function acOfPlayer(S, pid) { const p = S.players[pid]; if (!p) return null; return userAcademies(S).find(a => a.id === p.teamId || (p.loan && p.loan.from === a.id)) || null; }
@@ -2179,7 +2381,10 @@ function chalWeek(S) {
   if (!S.chal || S.chal.season !== S.season) S.chal = { season: S.season, table: {}, results: [] };
   const tb = S.chal.table;
   for (let i = 0; i + 1 < ids.length; i += 2) {
-    const a = ids[i], b = ids[i + 1], ser = quickSeries(S, a, b, 3); if (!ser) continue;
+    const a = ids[i], b = ids[i + 1];
+    // Carrière joueur : le match de ton équipe se joue en entier (en direct ou simulé), pas en résultat rapide.
+    if (S.mode === "player" && S.car && (a === followTid(S) || b === followTid(S)) && starters(S, followTid(S)).some(p => p.id === S.me)) { S.car.sideMatch = { kind: "chal", a, b, firstTo: 3, label: `Challengers · ${fmtDate(S.date)}`, date: S.date }; continue; }
+    const ser = quickSeries(S, a, b, 3); if (!ser) continue;
     for (const id of [a, b]) tb[id] = tb[id] || { w: 0, l: 0, mw: 0, ml: 0 };
     const wa = ser.winner === a;
     tb[a].w += wa; tb[a].l += !wa; tb[b].w += !wa; tb[b].l += wa;
@@ -2215,13 +2420,616 @@ function applyPreset(S, id) {
 }
 function deletePreset(S, id) { const t = S.teams[S.userTeam]; t.presets = (t.presets || []).filter(x => x.id !== id); }
 
+/* ==========================================================================
+   Carrière joueur : tu incarnes un joueur créé de toutes pièces, agent libre au départ.
+   Le monde tourne comme en mode manager (IA pour toutes les équipes). En plus :
+   Opens en ligne le dimanche, matchs Challengers joués en direct, offres de contrat,
+   avis du coach (titulaire ou banc), relations, réseaux sociaux, points de progression, retraite.
+   ========================================================================== */
+const CAR_KIND = {
+  cdl: { label: "CDL", xp: 1.2, rep: 1.6, fans: 1.7 },
+  chal: { label: "Challengers", xp: 1, rep: .9, fans: 1 },
+  open: { label: "Open en ligne", xp: .8, rep: .55, fans: .6 },
+};
+const SETUPS = [
+  { label: "PC de base", desc: "Ce que tu as chez toi.", cost: 0, train: 0 },
+  { label: "Setup pro", desc: "Écran 240 Hz, bonne souris, bon casque. Entraînement +8 %, récupération un peu meilleure.", cost: 1500, train: .08 },
+  { label: "Setup haut de gamme", desc: "Le matériel des pros, chaise et bureau compris. Entraînement +15 %.", cost: 4000, train: .15 },
+];
+const PERSO_COACH = 800; // coach perso, par mois
+const MEDIA = ["Le Kill Feed", "Spawn Trap News", "CoD Wire", "Respawn Hebdo", "Hardpoint FR"];
+const DIV_RANK = { MIX: -1, AC: 0, CH: 1, CDL: 2 };
+const myP = S => S.players[S.me];
+const divLabel = d => ({ CDL: "CDL", CH: "Challengers", AC: "Académie (Challengers)", MIX: "Mix" }[d] || d);
+function coachName(S, tid) { const c = S.car.coaches || (S.car.coaches = {}); return c[tid] || (c[tid] = "Coach " + fakeName()); }
+function handle() { return "@" + fakeName().replace(/\s+/g, "") + (R() < .5 ? ri(1, 99) : ""); }
+
+function newCareer(data, opts) {
+  const S = buildWorld(data);
+  S.mode = "player"; S.manager = String(opts.name || "Rookie").slice(0, 20);
+  const role = ROLE_KEYS.includes(opts.role) ? opts.role : "SMG";
+  const p = makePlayer({ name: S.manager, nat: opts.nat || "FR", base: 10.4, role, age: clamp(Number(opts.age) || 18, 16, 24) });
+  for (const k of (opts.strengths || []).slice(0, 2)) if (ATTR_KEYS.includes(k)) p.a[k] = clamp(r1(p.a[k] + 2.2), 1, 20);
+  for (const x of MENTAL) p.m[x.k] = clamp(r1(11 + gauss() * 1.5), 7, 15);
+  p.traits = opts.trait && TRAIT[opts.trait] ? [opts.trait] : [];
+  if (opts.trait === "leader") p.m.lead = clamp(p.m.lead + 2.5, 1, 20);
+  if (opts.trait === "clutch") p.a.clutch = clamp(p.a.clutch + 1.5, 1, 20);
+  p.pot = r1(clamp(Math.max(roleNote(p) + 5, rnd(16.2, 18.4)), 1, 19.6));
+  Object.assign(p, { morale: 72, form: 0, fatigue: 0, salary: 0, until: 0, teamId: null, human: true, mast: { HP: 62, SND: 62, HJK: 55 }, train: { int: 2, mode: null } });
+  S.players[p.id] = p; S.me = p.id;
+  S.money = 2500; S.fans = 0;
+  S.car = { start: S.season, rep: 0, followers: 180, coach: 50, rel: {}, xp: 0, xpTot: 0, setup: 0, perso: false, stream: false, feed: [], log: [], seasons: [], trophies: [], mom: { n: 0, ok: 0, great: 0 }, best: 0, open: { n: 0, w: 0 }, faDays: 0, rejected: {}, sponsors: [], spTier: 0, teams: [], transfer: false, retired: false, sideMatch: null, cd: {}, mix: [] };
+  S.staff = {};
+  ensureAll(S);
+  buildSeason(S);
+  careerWelcome(S);
+  return S;
+}
+function careerWelcome(S) {
+  const me = myP(S);
+  msg(S, { from: "Ton agent", subject: "Bienvenue chez les pros (enfin, presque)", kind: "board", body: `Salut ${me.name} ! Je suis ton agent. Pour l'instant tu es agent libre : aucune équipe ne te connaît.\n\nChaque dimanche, tu joues un Open en ligne avec un mix de joueurs libres. Brille, et les équipes Challengers vont commencer à t'écrire. Ensuite viendra la CDL.\n\nTon rôle : ${ROLES[me.role].long}. Note actuelle : ${note(me)} sur 20. Règle ton entraînement dans Ma carrière, et dépense tes points de progression quand tu en gagnes.\n\nPendant les matchs, le jeu s'arrête sur tes moments clés : c'est toi qui décides.` });
+  addPost(S, { who: "Ton agent", handle: "@agent", kind: "team", text: `Nouveau client : ${me.name}, ${me.age} ans, ${ROLES[me.role].long}. Retenez ce nom.` });
+}
+
+/* ---------- Réseaux sociaux ---------- */
+function addPost(S, o) {
+  const C = S.car, base = Math.max(5, C.followers);
+  const post = Object.assign({ id: newId("x"), date: S.date, likes: Math.round(base * rnd(.02, .09) * (o.kind === "me" ? 1.6 : o.kind === "media" ? 1.2 : .4)), rts: 0 }, o);
+  post.rts = Math.round(post.likes * rnd(.05, .2));
+  C.feed.unshift(post); if (C.feed.length > 90) C.feed.length = 90;
+  return post;
+}
+const TONES = {
+  humble: { label: "Humble", txt: ["Content du travail de l'équipe, on continue.", "Merci pour le soutien, on reste concentrés.", "Encore beaucoup à apprendre, mais on avance."], fans: .6, coach: 1.5, rep: .2 },
+  confiant: { label: "Confiant", txt: ["Ce n'est que le début.", "On sait ce qu'on vaut. La suite va faire mal.", "Je vous avais prévenus."], fans: 1.2, coach: 0, rep: .3 },
+  provoc: { label: "Provoc", txt: ["Ils ont parlé toute la semaine. Résultat ?", "Prochain sur la liste.", "Facile."], fans: 2.4, coach: -3, rep: -.4 },
+};
+function careerPost(S, tone, ctx) {
+  const T = TONES[tone], C = S.car; if (!T) return null;
+  const lost = ctx === "loss";
+  const text = lost ? (tone === "humble" ? "Pas notre jour. On analyse et on revient." : tone === "confiant" ? "Une défaite ne change rien. On sera là." : "Le résultat ne dit pas tout, ils le savent.") : pick(T.txt);
+  const p = addPost(S, { who: myP(S).name, handle: "@" + myP(S).name, kind: "me", text });
+  const gain = Math.round((20 + C.followers * .01) * T.fans * rnd(.6, 1.4) * (lost && tone === "provoc" ? .5 : 1));
+  C.followers += gain; C.coach = clamp(C.coach + T.coach * (myP(S).teamId ? 1 : 0), 0, 100); C.rep = clamp(C.rep + T.rep, 0, 100);
+  if (tone === "provoc" && R() < .5) addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: `${myP(S).name} met le feu aux réseaux. La réponse ne devrait pas tarder.` });
+  C.posted = S.date;
+  return `Publié. +${gain} abonnés.`;
+}
+function careerReply(S, postId, optId) {
+  const p = S.car.feed.find(x => x.id === postId); if (!p || !p.opts || p.ans) return null;
+  const o = p.opts.find(x => x.id === optId); if (!o) return null;
+  p.ans = optId;
+  if (o.reply) addPost(S, { who: myP(S).name, handle: "@" + myP(S).name, kind: "me", text: o.reply, to: p.handle });
+  return o.fx ? FX.car(S, o.fx) : null;
+}
+function matchPosts(S, c) {
+  const me = myP(S), C = S.car, at = "@" + me.name;
+  const media = pick(MEDIA);
+  addPost(S, { who: media, handle: "@" + media.replace(/\s/g, ""), kind: "media", text: `${c.kindLabel} : ${me.name} termine à ${c.k}-${c.d} (note ${c.r.toFixed(1)}) ${c.won ? "dans la victoire" : "malgré la défaite"} ${c.team ? `de ${c.team}` : ""} contre ${c.opp} (${c.sc}).` });
+  if (c.great) addPost(S, { who: pick(["Clips CoD", "CDL Moments", "Top Plays"]), handle: "@clips", kind: "media", text: `Le moment clé de ${at} : ${c.great.title.toLowerCase()}, et il s'en sort. ${c.great.kills > 1 ? `${c.great.kills} kills.` : ""}` });
+  if (c.r >= 7.2) addPost(S, { who: "Fan", handle: handle(), kind: "fan", text: pick([`On parle assez de ${at} ?`, `${at} c'est le futur, notez-le.`, `Quelle série de ${at}, c'est propre.`, `${at} joue comme un vétéran.`]) });
+  if (c.r < 5.8) {
+    const h = handle();
+    addPost(S, { who: "Fan", handle: h, kind: "fan", text: pick([`${at} a joué écran éteint ou quoi ?`, `Faut sortir ${at} du line-up, sérieux.`, `${at} est surcoté, preuve aujourd'hui.`]), opts: [
+      { id: "calme", label: "Répondre calmement", reply: `Pas mon meilleur match, j'en suis conscient. Je bosse.`, fx: { k: "car", rep: .4, followers: 15, coach: 1, text: "Réponse appréciée." } },
+      { id: "clash", label: "Le clasher", reply: `Viens en 1v1 avant de parler.`, fx: { k: "car", followers: 90, rep: -.8, coach: -3, text: "Ça fait parler... pas toujours en bien." } },
+      { id: "ignore", label: "Ignorer", fx: { k: "car", text: "Tu laisses couler." } },
+    ] });
+  }
+  if (c.mvp && c.team) addPost(S, { who: c.team, handle: "@" + c.teamTag, kind: "team", text: `GG ! ${c.sc} contre ${c.opp}. MVP : ${at}.` });
+}
+
+/* ---------- Matchs du joueur ---------- */
+function careerOfficial(S, e) {
+  const ft = followTid(S); if (!ft || S.teams[ft].div !== "CDL") return null;
+  const pr = pairingsFor(S, e).find(x => x.includes(ft)); if (!pr) return null;
+  const starter = starters(S, ft).some(p => p.id === S.me);
+  return { kind: "cdl", a: pr[0], b: pr[1], firstTo: firstToFor(e), label: eventName(S, e), date: S.date, starter };
+}
+function careerMatchToday(S) {
+  const e = nextEvent(S);
+  if (e && e.date === S.date) { const om = careerOfficial(S, e); if (om && om.starter) return om; }
+  const sm = S.car.sideMatch; return sm && sm.date === S.date ? sm : null;
+}
+function careerContinue(S, userSeries, opts) {
+  const log = [], oneDay = opts && opts.oneDay, C = S.car;
+  ensureAll(S);
+  for (let guard = 0; guard < 400; guard++) {
+    if (C.retired) return { stop: true, why: "retired", log };
+    if (S.phase !== "season") return { stop: true, why: "offseason", log };
+    const seq0 = S.msgSeq || 0;
+    const e = nextEvent(S);
+    if (e && e.date === S.date) {
+      const om = careerOfficial(S, e);
+      if (om && om.starter && !userSeries) { S.pendingMatch = om; return { stop: true, why: "match", log }; }
+      const us = om && om.starter ? userSeries : null;
+      const out = playEvent(S, e, us); log.push(out);
+      if (us) userSeries = null;
+      S.pendingMatch = null; S.cIdx++;
+      if (out.user && om && om.starter) careerAfterSeries(S, out.ser, "cdl", out.user);
+      else if (out.user) careerBench(S, out.user);
+      if (S.phase !== "season") return { stop: true, why: "offseason", log };
+      if (out.user && om && om.starter) return { stop: true, why: "result", log };
+    }
+    const sm = C.sideMatch;
+    if (sm && sm.date === S.date) {
+      if (!userSeries) { S.pendingMatch = sm; return { stop: true, why: "match", log }; }
+      careerSideDone(S, userSeries); userSeries = null;
+      return { stop: true, why: "result", log };
+    }
+    careerDay(S);
+    if (C.retired) return { stop: true, why: "retired", log };
+    if (S.inbox.some(m => m.seq > seq0 && !m.quiet)) return { stop: true, why: "message", log };
+    if (oneDay) return { stop: true, why: "day", log };
+    const cm = careerMatchToday(S); if (cm) { S.pendingMatch = cm; return { stop: true, why: "match", log }; }
+  }
+  return { stop: true, why: "guard", log };
+}
+// Résultat d'un match Challengers ou d'un Open joué par le joueur.
+function careerSideDone(S, ser) {
+  const sm = S.car.sideMatch; S.car.sideMatch = null; S.pendingMatch = null;
+  applySeries(S, ser);
+  const res = { label: sm.label, date: S.date, a: ser.a, b: ser.b, wins: ser.wins.slice(), winner: ser.winner, maps: ser.maps, mvp: ser.mvp, stats: ser.stats, kind: sm.kind };
+  S.results.push(res);
+  if (sm.kind === "chal") {
+    if (!S.chal || S.chal.season !== S.season) S.chal = { season: S.season, table: {}, results: [] };
+    const tb = S.chal.table, a = ser.a, b = ser.b, wa = ser.winner === a;
+    for (const id of [a, b]) tb[id] = tb[id] || { w: 0, l: 0, mw: 0, ml: 0 };
+    tb[a].w += wa; tb[a].l += !wa; tb[b].w += !wa; tb[b].l += wa;
+    tb[a].mw += ser.wins[0]; tb[a].ml += ser.wins[1]; tb[b].mw += ser.wins[1]; tb[b].ml += ser.wins[0];
+    S.chal.results.unshift({ date: S.date, a, b, wins: ser.wins, winner: ser.winner, maps: ser.maps.map(m => ({ mode: m.mode, score: m.score })), top: Object.entries(ser.stats).sort((x, y) => y[1].rating - x[1].rating).slice(0, 2).map(([pid, st]) => ({ pid, k: st.k, d: st.d, r: st.rating })) });
+  }
+  if (sm.kind === "open") {
+    const st = ser.stats[S.me], mine = st && (st.side === ser.a ? ser.a : ser.b), won = ser.winner === mine;
+    S.car.open.n++; if (won) S.car.open.w++;
+    if (won) { const prize = ri(4, 12) * 100; money(S, prize, "Gains", `${sm.label} : ta part des gains`); }
+  }
+  careerAfterSeries(S, ser, sm.kind, res);
+}
+function careerAfterSeries(S, ser, kind, res) {
+  const C = S.car, me = myP(S), st = ser.stats[me.id]; if (!st) return;
+  const mine = st.side, opp = mine === ser.a ? ser.b : ser.a, won = ser.winner === mine;
+  const K = CAR_KIND[kind] || CAR_KIND.open;
+  const moms = (ser.moments || []);
+  const old = st.rating || matchRating(st);
+  const r = clamp(r1(old + moms.reduce((a, m) => a + (m.grade === 2 ? .18 : m.grade === 1 ? .05 : -.12), 0)), 3, 10);
+  st.rating = r; me.ss.rating += r - old;
+  if (me.hist && me.hist.length) me.hist[me.hist.length - 1].r = r;
+  const great = moms.filter(m => m.grade === 2), okN = moms.filter(m => m.grade >= 1).length;
+  const xp = r1((clamp((r - 5.6) * .35, 0, 1.4) * K.xp + (won ? .15 : 0) + great.length * .1) * .65);
+  C.xp = r1(C.xp + xp); C.xpTot = r1(C.xpTot + xp);
+  let dRep = ((r - 6.3) * 1.1 + (won ? .5 : -.25)) * K.rep;
+  if (dRep > 0) dRep *= 1 - C.rep / 125;
+  C.rep = clamp(r1(C.rep + dRep), 0, 100);
+  const dF = Math.round(((r - 6) * 2.5 + (won ? 3 : .5)) * (8 + C.rep * 1.2) * K.fans);
+  C.followers = Math.max(50, C.followers + dF);
+  const onTeam = me.teamId && S.teams[me.teamId].div !== "MIX" && kind !== "open" || (kind === "open" && me.teamId);
+  if (me.teamId) C.coach = clamp(r1(C.coach + (r - 6.3) * 3.5 + (won ? 1 : -.5) + (great.length - moms.filter(m => m.grade === 0).length) * .35), 0, 100);
+  C.mom.n += moms.length; C.mom.ok += okN; C.mom.great += great.length;
+  if (r > C.best) C.best = r;
+  const sc = st.side === ser.a ? ser.wins.join("-") : ser.wins.slice().reverse().join("-");
+  const tm = S.teams[mine];
+  const last = { date: S.date, kind, label: res ? res.label : ser.label, opp, won, sc, r, k: st.k, d: st.d, moms: moms.map(m => ({ title: m.title, label: m.label, grade: m.grade, kills: m.kills, auto: m.auto })), xp, rep: r1(dRep), fans: dF, mvp: ser.mvp === me.id, res: S.results.length - 1 };
+  C.log.unshift(last); if (C.log.length > 60) C.log.length = 60;
+  C.last = last;
+  matchPosts(S, { kindLabel: K.label, k: st.k, d: st.d, r, won, team: tm && tm.div !== "MIX" ? tm.name : "", teamTag: tm ? tm.tag : "", opp: S.teams[opp].name, sc, great: great[0], mvp: ser.mvp === me.id });
+  void onTeam;
+}
+function careerBench(S, res) {
+  const me = myP(S), ft = followTid(S), won = res.winner === ft, sc = res.a === ft ? res.wins.join("-") : res.wins.slice().reverse().join("-");
+  me.morale = clamp(me.morale - (me.traits.includes("diva") ? 6 : 3), 5, 100);
+  msg(S, { from: coachName(S, ft), subject: `${won ? "Victoire" : "Défaite"} ${sc} sans toi`, kind: "team", body: `Tu étais remplaçant pour ${res.label}. ${won ? "L'équipe s'en sort sans toi." : "L'équipe a perdu."}\n\nPour retrouver ta place : de bons scrims, un bon entraînement, et l'avis du coach (${Math.round(S.car.coach)}/100).` });
+}
+// Le lundi, le coach choisit ses 4 titulaires.
+function coachLineup(S, silent) {
+  const tid = followTid(S); if (!tid) return;
+  const t = S.teams[tid], me = myP(S);
+  if (t.roster.length <= 4) return;
+  const was = t.roster.indexOf(me.id) < 4;
+  const sc = p => roleNote(p) + p.form * .2 + (p.scrim && p.scrim.n ? (p.scrim.rating / p.scrim.n - 6.3) * .3 : 0) + (p.id === me.id ? (S.car.coach - 50) * .03 : (p.igl ? .4 : 0)) + rnd(-.15, .15);
+  t.roster.sort((a, b) => sc(S.players[b]) - sc(S.players[a]));
+  if (!starters(S, tid).some(p => p.igl)) setIgl(S, tid);
+  const now = t.roster.indexOf(me.id) < 4;
+  if (silent || was === now) return;
+  msg(S, { from: coachName(S, tid), subject: now ? "Tu es titulaire" : "Tu passes sur le banc", kind: "team", body: now ? `Tu as gagné ta place. À toi de la garder.` : `Je préfère un autre joueur pour l'instant. Montre-moi en scrims que j'ai tort.` });
+  addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: now ? `${me.name} retrouve une place de titulaire chez ${t.name}.` : `${me.name} commence sur le banc chez ${t.name}.` });
+}
+// Scrims de l'équipe du joueur (mardi et jeudi).
+function careerScrim(S) {
+  const tid = followTid(S), me = myP(S);
+  const pool = (S.teams[tid].div === "CDL" ? S.order : chalTeams(S)).filter(id => id !== tid && starters(S, id).length >= 4);
+  if (!pool.length) return;
+  const opp = pick(pool);
+  const ser = { a: tid, b: opp, maps: [], wins: [0, 0], stats: {} };
+  for (const m of shuffle(["HP", "SND", "HJK"]).map(m => ({ mode: m, map: pick(MAPS[m]) }))) {
+    const sim = createMapSim(S, m.mode, m.map, [tid, opp], [plansFor(S, tid, m.mode, m.map), plansFor(S, opp, m.mode, m.map)], 0);
+    sim.scrim = true; runMap(sim);
+    ser.maps.push({ mode: sim.mode, map: sim.map, score: sim.score.slice(), winner: sim.winner }); ser.wins[sim.winner]++;
+    for (const sd of sim.sides) for (const p of sd.players) { const st = ser.stats[p.id] || (ser.stats[p.id] = { k: 0, d: 0, maps: 0, obj: 0, hp: 0, fb: 0, side: sd.id, role: p.role }); st.k += p.k; st.d += p.d; st.maps++; st.fb += p.fb; if (sim.mode === "SND") st.obj += p.obj; else st.hp += p.obj; }
+    famUp(S, tid, m.mode);
+    for (const p of starters(S, tid)) p.mast[m.mode] = clamp(p.mast[m.mode] + .3, 30, 95);
+  }
+  for (const [pid, st] of Object.entries(ser.stats)) {
+    st.rating = matchRating(st);
+    const p = S.players[pid]; if (!p || st.side !== tid) continue;
+    const sc = p.scrim || (p.scrim = { n: 0, maps: 0, k: 0, d: 0, rating: 0 });
+    sc.n++; sc.maps += st.maps; sc.k += st.k; sc.d += st.d; sc.rating += st.rating;
+    p.form = clamp(p.form + (st.rating - 6.3) * .06, -3, 3);
+  }
+  const mine = ser.stats[me.id];
+  if (mine) { S.car.coach = clamp(r1(S.car.coach + (mine.rating - 6.3) * 2.2), 0, 100); if (mine.rating >= 7.2) { S.car.xp = r1(S.car.xp + .2); S.car.xpTot = r1(S.car.xpTot + .2); } me.fatigue = clamp(me.fatigue + 1.5, 0, 100); }
+  const rec = { date: S.date, a: tid, opp, maps: ser.maps, wins: ser.wins, stats: ser.stats, me: mine ? { k: mine.k, d: mine.d, r: mine.rating } : null };
+  S.car.scrims = S.car.scrims || []; S.car.scrims.unshift(rec); if (S.car.scrims.length > 24) S.car.scrims.length = 24;
+  S.today.items.push({ k: "scrim", text: `Scrim contre ${S.teams[opp].name} : ${ser.wins[0]}-${ser.wins[1]}${mine ? `, toi ${mine.k}-${mine.d} (note ${mine.rating.toFixed(1)})` : " (tu étais remplaçant)"}.` });
+}
+// Le dimanche : Open en ligne (agents libres avec un mix, équipes Challengers une semaine sur deux).
+function careerOpen(S) {
+  const me = myP(S), tid = followTid(S), C = S.car;
+  let mine = tid;
+  if (tid) {
+    const t = S.teams[tid]; if (t.div === "CDL") return;
+    if (Math.floor(daysBetween(`${S.season - 1}-12-01`, S.date) / 7) % 2) return;
+    if (!starters(S, tid).some(p => p.id === me.id)) return;
+  } else {
+    // Ton mix : les mêmes coéquipiers tant qu'ils sont libres, complétés par des joueurs de ton niveau.
+    C.mix = (C.mix || []).filter(id => S.players[id] && !S.players[id].teamId && !S.players[id].retired);
+    const n = roleNote(me);
+    const fa = Object.values(S.players).filter(p => !p.teamId && !p.retired && p.id !== me.id && !C.mix.includes(p.id) && Math.abs(roleNote(p) - n) < 2.2);
+    while (C.mix.length < 3 && fa.length) { const p = fa.splice(ri(0, fa.length - 1), 1)[0]; C.mix.push(p.id); }
+    while (C.mix.length < 3) { const p = makePlayer({ name: uniqueName(S), base: n + rnd(-1, .6), age: ri(17, 23), nat: pick(NATS) }); S.players[p.id] = p; C.mix.push(p.id); }
+    const mx = S.teams.MIX || (S.teams.MIX = { id: "MIX", name: "", tag: "MIX", color: "#9aa7b4", prestige: 15, div: "MIX", roster: [], chem: 50, tactics: aiTactics(), cash: 0 });
+    mx.name = `Mix de ${me.name}`; mx.roster = [me.id].concat(C.mix);
+    for (const id of mx.roster) S.players[id].igl = false;
+    S.players[mx.roster.slice().sort((a, b) => S.players[b].m.lead - S.players[a].m.lead)[0]].igl = true;
+    ensureTactics(S, mx);
+    mine = "MIX";
+  }
+  const pool = chalTeams(S).filter(id => id !== mine);
+  if (!pool.length) return;
+  const opp = pick(pool);
+  const name = pick(["Open Challengers", "Cash Cup", "Open du dimanche", "Open en ligne"]);
+  C.sideMatch = { kind: "open", a: mine, b: opp, firstTo: 3, label: `${name} #${C.open.n + 1}`, date: S.date };
+}
+function careerTrainSpeed(S) {
+  const C = S.car, tid = followTid(S), t = tid && S.teams[tid];
+  const base = !t ? .32 : t.div === "CDL" ? .48 : .4;
+  return base * (1 + SETUPS[C.setup].train) * (C.perso ? 1.2 : 1) * (C.stream ? .88 : 1);
+}
+function careerDay(S) {
+  const C = S.car, me = myP(S);
+  S.date = addDays(S.date, 1);
+  const wd = dow(S.date), mo = Number(S.date.slice(5, 7));
+  S.today = { date: S.date, items: [] };
+  const tid = followTid(S), t = tid && S.teams[tid];
+  const ev = nextEvent(S), cdlDay = !!(ev && ev.date === S.date && t && t.div === "CDL" && pairingsFor(S, ev).some(x => x.includes(tid)));
+  for (const p of Object.values(S.players)) if (p.fatigue) p.fatigue = clamp(p.fatigue - (p.id === me.id ? 3.4 + C.setup * .4 : 3.5), 0, 100);
+  // Entraînement du lundi au jeudi.
+  if (wd >= 1 && wd <= 4 && !(C.restUntil && S.date <= C.restUntil)) {
+    trainOne(S, me, careerTrainSpeed(S));
+    const I = INTENSITY[me.train.int == null ? 2 : me.train.int];
+    S.today.items.push({ k: "train", text: I.g ? `Entraînement ${I.label.toLowerCase()} : ${(me.focus.length ? me.focus : autoFocus(me)).map(k => ATTRS.find(a => a.k === k).label).join(", ")}.` : "Jour de repos choisi : tu récupères." });
+    if (R() < .25) for (const oid of S.order) for (const p of starters(S, oid)) { const k = pick(ATTR_KEYS); p.a[k] = clamp(r1(p.a[k] + growth(p) * .5), 1, 20); }
+  } else if (!cdlDay) S.today.items.push({ k: "rest", text: C.restUntil && S.date <= C.restUntil ? "Repos imposé : tu soignes ton poignet." : "Repos, tu récupères." });
+  if ((wd === 2 || wd === 4) && t && t.div !== "MIX" && !cdlDay && starters(S, tid).length >= 4) careerScrim(S);
+  if (cdlDay) S.today.items.push({ k: "match", text: `${eventName(S, ev)} aujourd'hui.` });
+  // Stream du soir.
+  if (C.stream && !cdlDay) {
+    const g = Math.round(4 + C.rep * .6 + Math.sqrt(C.followers) * .12), cash = Math.round(10 + Math.sqrt(C.followers) * .9);
+    C.followers += g; me.fatigue = clamp(me.fatigue + 1.2, 0, 100);
+    if (wd === 0) money(S, cash * 7, "Gains", "Stream : abonnements et dons");
+  }
+  if (wd === 6 && mo >= 1 && mo <= 6) chalWeek(S);
+  if (wd === 0 && (!t || t.div !== "CDL") && !cdlDay) careerOpen(S);
+  if (wd === 1) {
+    if (me.teamId && me.salary) money(S, Math.round(me.salary / 52), "Salaires", "Ton salaire");
+    money(S, -120, "Fonctionnement", "Vie courante");
+    coachLineup(S);
+    careerScouting(S, false);
+    if (me.teamId && t.div !== "MIX") {
+      const I = me.train.int == null ? 2 : me.train.int;
+      C.coach = clamp(C.coach + [-1.2, -.3, .2, .8][I] - (C.stream && me.form < 0 ? .6 : 0), 0, 100);
+    }
+  }
+  if (S.date.endsWith("-01")) {
+    for (const sp of C.sponsors) money(S, sp.monthly, "Sponsors", sp.name);
+    if (C.perso) money(S, -PERSO_COACH, "Fonctionnement", "Coach perso");
+    careerSponsorCheck(S);
+  }
+  if (S.date.endsWith("-05-15") && me.teamId && me.until <= S.season) careerExtension(S);
+  C.faDays = me.teamId ? 0 : (C.faDays || 0) + 1;
+  careerEvent(S);
+  if (S.news[0] && S.news[0].date === S.date && R() < .3) { const m = pick(MEDIA); addPost(S, { who: m, handle: "@" + m.replace(/\s/g, ""), kind: "media", text: S.news[0].text }); }
+  if (!me.teamId && (C.faDays > 365 || (me.age >= 29 && C.faDays > 150))) careerRetire(S, "Aucune équipe ne t'a proposé de contrat depuis trop longtemps.", true);
+  if (S.money < 0 && !C.broke) { C.broke = true; msg(S, { from: "Ton agent", subject: "Ton compte est à découvert", kind: "board", body: "Tu dépenses plus que tu ne gagnes. Coupe le coach perso, streame un peu, ou trouve un sponsor." }); }
+}
+
+/* ---------- Offres, contrats, transferts ---------- */
+function careerScouting(S, offseason) {
+  const C = S.car, me = myP(S), n = roleNote(me), cur = me.teamId, curT = cur && S.teams[cur];
+  if (C.retired) return;
+  const cands = S.order.concat(S.chOrder, S.acOrder || []).filter(id => id !== cur && S.teams[id] && !(C.rejected[id] && daysBetween(C.rejected[id], S.date) < 45));
+  const list = [];
+  for (const id of cands) {
+    const t = S.teams[id], st = starters(S, id);
+    const weakest = st.length ? Math.min(...st.map(p => roleNote(p))) : 0;
+    const need = { CDL: 38, CH: 10, AC: 7 }[t.div] || 10;
+    // Il faut le niveau, mais aussi qu'on te connaisse : sous la réputation attendue, presque personne ne t'appelle.
+    let want = (n - weakest) * 1.1 + (C.rep - need) * (C.rep < need ? .5 : .04) + (st.length < 4 ? 2 : 0) + (me.age <= 21 && t.div === "AC" ? .6 : 0) - (me.age >= 29 ? .6 : 0) + gauss() * .45;
+    if (curT) {
+      // Sous contrat : une équipe d'une division inférieure ne vient te chercher que si tu es sur le banc,
+      // une équipe de même niveau seulement si tu es remplaçant ou si tu as demandé ton transfert.
+      const dr = DIV_RANK[t.div] - DIV_RANK[curT.div], bench = curT.roster.indexOf(me.id) >= 4;
+      if (dr < 0 && !bench) continue;
+      if (dr === 0 && !bench && !C.transfer && !(t.div === "CDL" && t.prestige >= curT.prestige + 6)) continue;
+      want -= dr < 0 ? 1 : dr === 0 ? .8 : 0;
+    }
+    if (want > 0) list.push({ id, want });
+  }
+  if (!list.length) return;
+  list.sort((a, b) => b.want - a.want);
+  const chance = offseason ? .9 : C.transfer ? .45 : cur ? .1 : .4;
+  const maxN = offseason ? 3 : 1;
+  let made = 0;
+  for (const o of list) { if (made >= maxN) break; if (R() < chance) { careerOfferMsg(S, o.id, o.want); made++; } }
+}
+function careerOfferMsg(S, tid, want) {
+  const t = S.teams[tid], me = myP(S), n = roleNote(me), C = S.car;
+  const mult = { CDL: 1, CH: .42, AC: .3 }[t.div] || .4, floor = { CDL: 60000, CH: 12000, AC: 8000 }[t.div] || 8000;
+  const salary = Math.max(floor, Math.round(salaryAsk(me) * mult * rnd(.85, 1.1) / 1000) * 1000);
+  const years = t.div === "CDL" ? ri(1, 2) : 1;
+  const st = starters(S, tid), starter = st.length < 4 || n > Math.min(...st.map(p => roleNote(p))) - .2;
+  const cur = me.teamId && S.teams[me.teamId];
+  msg(S, { from: t.name, subject: `Offre de ${t.name} (${divLabel(t.div)})`, kind: "transfer", body: `${t.name} veut te recruter${cur ? ` et propose de racheter ton contrat à ${cur.name}` : ""}.\n\nSalaire : ${fmtMoney(salary)} par an, ${years} an${years > 1 ? "s" : ""}.\n${starter ? "Le coach te voit titulaire." : "Tu commencerais remplaçant, à toi de gagner ta place."}\nNiveau de l'équipe : ${teamNote(S, tid).toFixed(1)} sur 20.`, options: [
+    { id: "a", label: `Accepter : ${fmtMoney(salary)}/an, ${years} an${years > 1 ? "s" : ""}`, sub: starter ? "Place de titulaire annoncée." : "Tu commences sur le banc.", fx: { k: "carSign", tid, salary, years } },
+    { id: "n", label: "Négocier (+20 %)", sub: "Ton agent demande plus. Ils peuvent retirer l'offre.", fx: { k: "carNego", tid, salary, years, want } },
+    { id: "r", label: "Refuser", sub: "Ils ne reviendront pas tout de suite.", fx: { k: "carRefuse", tid } },
+  ] });
+  if (R() < .6) { const m = pick(MEDIA); addPost(S, { who: m, handle: "@" + m.replace(/\s/g, ""), kind: "media", text: `Selon nos infos, ${t.name} s'intéresse de près à ${me.name}.` }); }
+}
+function careerSign(S, tid, salary, years) {
+  const me = myP(S), t = S.teams[tid], C = S.car; if (!t || me.retired) return "Offre expirée.";
+  if (me.teamId === tid) return "Tu es déjà dans cette équipe.";
+  const from = me.teamId && S.teams[me.teamId];
+  if (from) { const fee = buyout(S, me); from.cash = (from.cash || 0) + fee; t.cash = (t.cash || 0) - fee; removeFromTeam(S, me); aiRefill(S, from.id); if (C.teams.length) C.teams[C.teams.length - 1].to = S.date; }
+  me.teamId = tid; t.roster.push(me.id); me.salary = salary; me.until = (S.phase === "season" ? S.season - 1 : S.season) + years; me.igl = false;
+  while (t.roster.length > 6) { const x = t.roster.filter(id => id !== me.id).map(id => S.players[id]).sort((a, b) => roleNote(a) - roleNote(b))[0]; removeFromTeam(S, x); }
+  C.coach = clamp(48 + C.rep * .12, 0, 100); C.rel = {}; C.transfer = false; C.faDays = 0;
+  // Les autres offres en attente tombent : tu as signé ailleurs.
+  for (const m of S.inbox) if (m.options && !m.answered && m.options.some(o => o.fx && (o.fx.k === "carSign" || o.fx.k === "carExtend"))) { m.answered = "x"; m.result = "Offre expirée : tu as signé ailleurs."; }
+  C.teams.push({ tid, name: t.name, div: t.div, from: S.date, to: null, season: S.season });
+  coachLineup(S, true);
+  addNews(S, `${me.name} signe à ${t.name}${from ? `, en provenance de ${from.name}` : ""}.`);
+  addPost(S, { who: t.name, handle: "@" + t.tag, kind: "team", text: `Bienvenue à ${me.name} ! Contrat jusqu'en ${me.until}.` });
+  C.followers += Math.round(60 + C.followers * (t.div === "CDL" ? .25 : .08));
+  return `Tu signes à ${t.name} jusqu'en ${me.until}. ${t.roster.indexOf(me.id) < 4 ? "Tu es titulaire." : "Tu commences remplaçant."}`;
+}
+function careerFreed(S, text) {
+  const C = S.car; C.faDays = 0; C.coach = 50; C.rel = {}; C.transfer = false;
+  if (C.teams.length && !C.teams[C.teams.length - 1].to) C.teams[C.teams.length - 1].to = S.date;
+  msg(S, { from: "Ton agent", subject: "Tu es agent libre", kind: "contract", body: `${text}\n\nOn repart sur les Opens du dimanche. Les offres vont arriver si tu joues bien.` });
+}
+function careerExtension(S) {
+  const me = myP(S), t = S.teams[me.teamId], C = S.car;
+  const st = starters(S, t.id), weakest = st.length ? Math.min(...st.map(p => roleNote(p))) : 0;
+  if (C.coach >= 45 && roleNote(me) >= weakest - .6) {
+    const salary = Math.round(Math.max(me.salary * rnd(1, 1.25), salaryAsk(me) * ({ CDL: 1, CH: .42, AC: .3 }[t.div] || .4)) / 1000) * 1000, years = t.div === "CDL" ? 2 : 1;
+    msg(S, { from: t.name, subject: "Proposition de prolongation", kind: "contract", body: `${t.name} veut te garder : ${fmtMoney(salary)} par an pour ${years} saison${years > 1 ? "s" : ""} de plus.`, options: [
+      { id: "a", label: `Prolonger (${fmtMoney(salary)}/an)`, sub: `Jusqu'en ${S.season + years}.`, fx: { k: "carExtend", salary, years } },
+      { id: "r", label: "Refuser et tester le marché", sub: "Tu seras libre à la fin de la saison.", fx: { k: "car", coach: -6, text: "Ton agent prévient les autres équipes." } },
+    ] });
+  } else msg(S, { from: coachName(S, t.id), subject: "Pas de prolongation", kind: "contract", body: `Ton contrat se termine à la fin de la saison et ${t.name} ne compte pas le prolonger. Tu seras agent libre cet été.` });
+}
+function careerRequestTransfer(S, on) {
+  const C = S.car, me = myP(S); if (!me.teamId) return "Tu n'as pas d'équipe.";
+  C.transfer = !!on;
+  if (on) { C.coach = clamp(C.coach - 12, 0, 100); addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: `${me.name} aurait demandé à quitter ${S.teams[me.teamId].name}.` }); return "Ton agent fait savoir que tu veux partir. Le coach n'apprécie pas."; }
+  C.coach = clamp(C.coach + 4, 0, 100); return "Tu retires ta demande de transfert.";
+}
+function careerLeaveCost(S) { const me = myP(S); return Math.round(me.salary * .3 * Math.max(1, me.until - S.season + 1) / 100) * 100; }
+function careerLeave(S) {
+  const me = myP(S); if (!me.teamId) return "Tu n'as pas d'équipe.";
+  const t = S.teams[me.teamId], cost = careerLeaveCost(S);
+  money(S, -cost, "Transferts", `Rupture de contrat avec ${t.name}`);
+  removeFromTeam(S, me); me.salary = 0; me.until = 0; aiRefill(S, t.id);
+  careerFreed(S, `Tu as rompu ton contrat avec ${t.name} (${fmtMoney(cost)}).`);
+  return null;
+}
+function careerRetire(S, why, forced) {
+  const C = S.car, me = myP(S); if (C.retired) return;
+  if (me.teamId) { const t = S.teams[me.teamId]; removeFromTeam(S, me); aiRefill(S, t.id); }
+  if (C.teams.length && !C.teams[C.teams.length - 1].to) C.teams[C.teams.length - 1].to = S.date;
+  me.retired = true; C.retired = true; C.retireDate = S.date; C.retireWhy = why || "Tu as choisi de raccrocher."; C.retireForced = !!forced;
+  C.stream = false; C.perso = false;
+  addNews(S, `${me.name} annonce sa retraite à ${me.age} ans.`);
+  addPost(S, { who: me.name, handle: "@" + me.name, kind: "me", text: forced ? "C'est la fin. Merci à tous ceux qui ont cru en moi." : "J'ai pris ma décision : je raccroche. Merci pour tout." });
+  msg(S, { from: "Ton agent", subject: forced ? "Fin de carrière" : "Tu prends ta retraite", kind: "board", body: `${C.retireWhy}\n\nTon bilan de carrière est dans l'onglet Ma carrière.` });
+}
+// Points de progression : +0,5 sur un attribut. Plus l'attribut est haut, plus c'est cher ; au-delà du potentiel, deux fois plus.
+function xpCost(S, k) { const me = myP(S), a = me.a[k]; return Math.max(1, Math.round((a - 4) / 3)) * (roleNote(me) >= me.pot ? 2 : 1); }
+function careerSpend(S, k) {
+  const me = myP(S), C = S.car; if (!ATTR_KEYS.includes(k)) return "Attribut inconnu.";
+  if (me.a[k] >= 20) return "Déjà au maximum.";
+  const c = xpCost(S, k); if (C.xp < c) return `Il faut ${c} point${c > 1 ? "s" : ""}.`;
+  C.xp = r1(C.xp - c); me.a[k] = clamp(Math.round((me.a[k] + .4) * 10) / 10, 1, 20);
+  return null;
+}
+function careerSetup(S) { const C = S.car, nx = SETUPS[C.setup + 1]; if (!nx) return "Tu as déjà le meilleur setup."; if (S.money < nx.cost) return `Il te faut ${fmtMoney(nx.cost)}.`; money(S, -nx.cost, "Fonctionnement", nx.label); C.setup++; return null; }
+function careerPerso(S, on) { S.car.perso = !!on; return null; }
+function careerStream(S, on) { S.car.stream = !!on; return null; }
+function careerSponsorCheck(S) {
+  const C = S.car, tiers = [[2000, 150], [10000, 500], [50000, 1500], [150000, 4000]];
+  const t = tiers[C.spTier]; if (!t || C.followers < t[0]) return;
+  C.spTier++;
+  const name = pick(SPONSOR_NAMES);
+  msg(S, { from: name, subject: "Proposition de sponsoring perso", kind: "sponsor", body: `${name} veut sponsoriser ${myP(S).name} : ${fmtMoney(t[1])} par mois, en échange de quelques posts.`, options: [
+    { id: "a", label: `Accepter (${fmtMoney(t[1])}/mois)`, sub: "Payé le 1er de chaque mois.", fx: { k: "car", sponsor: { name, monthly: t[1] }, text: `${name} rejoint tes partenaires.` } },
+    { id: "r", label: "Refuser", sub: "D'autres viendront si tu grandis encore.", fx: { k: "none" } },
+  ] });
+}
+function careerMajorDone(S, name, place, champ) {
+  const me = myP(S), C = S.car, ft = followTid(S);
+  if (!ft || !place || S.teams[ft].div !== "CDL") return;
+  if (champ === ft) {
+    C.trophies.push(`${name} ${S.season}`);
+    C.rep = clamp(C.rep + 5, 0, 100); C.followers += Math.round(500 + C.followers * .15);
+    addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: `${S.teams[ft].name} remporte le ${name} ! ${me.name} soulève le trophée.` });
+  }
+}
+function careerEndSeason(S) {
+  const me = myP(S), C = S.car, t = me.teamId && S.teams[me.teamId];
+  const ss = me.ss, avg = ss.series ? r1(ss.rating / ss.series) : 0;
+  // Récompenses de fin de saison.
+  const avgOf = p => p.ss.series ? p.ss.rating / p.ss.series : 0;
+  const cdl = Object.values(S.players).filter(p => p.teamId && S.teams[p.teamId] && S.teams[p.teamId].div === "CDL" && p.ss.series >= 8).sort((a, b) => avgOf(b) - avgOf(a))[0];
+  const ch = Object.values(S.players).filter(p => p.teamId && S.teams[p.teamId] && ["CH", "AC"].includes(S.teams[p.teamId].div) && p.ss.series >= 6).sort((a, b) => avgOf(b) - avgOf(a))[0];
+  const aw = [];
+  if (cdl && cdl.id === me.id) aw.push(`MVP de la saison ${S.season}`);
+  if (ch && ch.id === me.id) aw.push(`Meilleur joueur Challengers ${S.season}`);
+  C.trophies.push(...aw);
+  if (cdl) addNews(S, `${cdl.name} est élu MVP de la saison ${S.season}.`);
+  C.seasons.push({ season: S.season, team: t ? t.name : "Agent libre", div: t ? t.div : "", series: ss.series, maps: ss.maps, k: ss.k, d: ss.d, rating: avg, mvp: ss.mvp, rep: Math.round(C.rep), followers: C.followers, note: note(me), awards: aw, titles: C.trophies.filter(x => x.endsWith(String(S.season))) });
+  msg(S, { from: "Ton agent", subject: `Bilan de ta saison ${S.season}`, kind: "board", body: `${t ? `${t.name} (${divLabel(t.div)})` : "Agent libre"} · ${ss.series} séries, ${ss.k} kills pour ${ss.d} morts, note moyenne ${avg || "-"}.\n${aw.length ? `Récompense : ${aw.join(", ")} !\n` : ""}Réputation : ${Math.round(C.rep)}/100 · ${C.followers.toLocaleString("fr-FR")} abonnés.\n\nC'est le mercato : les offres arrivent. ${me.until <= S.season && me.teamId ? "Ton contrat se termine : sans prolongation, tu seras libre au lancement de la saison suivante." : ""}` });
+  careerScouting(S, true);
+}
+function careerNewSeason(S) {
+  const me = myP(S), C = S.car;
+  coachLineup(S, true);
+  msg(S, { from: "Ton agent", subject: `Saison ${S.season}`, kind: "board", body: `Nouvelle saison, nouveau Call of Duty. Tu as ${me.age} ans, note ${note(me)} sur 20.\n${me.teamId ? `Tu joues pour ${S.teams[me.teamId].name} (${divLabel(S.teams[me.teamId].div)}).` : "Tu es agent libre : les Opens du dimanche t'attendent."}` });
+  void C;
+}
+
+/* ---------- Événements de carrière ---------- */
+const CAR_EVENTS = [
+  { key: "duo", w: 1, when: (S, t) => t && t.roster.length > 1, make(S, t) {
+    const q = S.players[pick(t.roster.filter(id => id !== S.me))];
+    return { from: q.name, subject: "Des 2v2 ce soir ?", kind: "player", body: `${q.name} te propose de rester après l'entraînement pour enchaîner des 2v2.`, options: [
+      { id: "a", label: "Grosse session avec lui", sub: "Relation +8, fatigue +5, un peu d'expérience.", fx: { k: "car", rel: { pid: q.id, d: 8 }, fatigue: 5, xp: .3, text: `Bonne session avec ${q.name}.` } },
+      { id: "b", label: "Non, je récupère", sub: "Relation -3.", fx: { k: "car", rel: { pid: q.id, d: -3 }, fatigue: -3, text: "Tu vas dormir." } }] };
+  } },
+  { key: "clash", w: 1.4, when: (S, t) => t && S.car.last && !S.car.last.won && daysBetween(S.car.last.date, S.date) <= 2 && t.roster.length > 1, make(S, t) {
+    const q = S.players[pick(starters(S, t.id).filter(p => p.id !== S.me).map(p => p.id))] || S.players[pick(t.roster.filter(id => id !== S.me))];
+    return { from: q.name, subject: "Tension après la défaite", kind: "player", body: `En review, ${q.name} te reproche tes placements sur le dernier match. Le ton monte.`, options: [
+      { id: "a", label: "Rester calme et écouter", sub: "Relation +4, le coach apprécie.", fx: { k: "car", rel: { pid: q.id, d: 4 }, coach: 2, text: "L'ambiance se détend." } },
+      { id: "b", label: "Lui renvoyer la balle", sub: "Tu gagnes en confiance, mais relation -10.", fx: { k: "car", rel: { pid: q.id, d: -10 }, conf: 1, chem: -3, text: "Ça a crié dans la salle de review." } },
+      { id: "c", label: "En parler au coach", sub: "Coach +3, relation -5.", fx: { k: "car", rel: { pid: q.id, d: -5 }, coach: 3, text: "Le coach recadre tout le monde." } }] };
+  } },
+  { key: "coachtalk", w: .8, when: (S, t) => t, make(S, t) {
+    return { from: coachName(S, t.id), subject: "Discussion avec le coach", kind: "team", body: "Le coach veut que tu joues plus pour l'équipe : moins de duels gratuits, plus d'échanges de kills.", options: [
+      { id: "a", label: "Appliquer ses consignes", sub: "Coach +5, moral -2.", fx: { k: "car", coach: 5, morale: -2, text: "Le coach note ta bonne volonté." } },
+      { id: "b", label: "Défendre ton style", sub: "Confiance +1, coach -4.", fx: { k: "car", coach: -4, conf: 1, text: "Tu restes toi-même." } }] };
+  } },
+  { key: "igl", w: .7, when: (S, t) => t && myP(S).m.lead >= 12.5 && S.car.coach >= 65 && !myP(S).igl && starters(S, t.id).some(p => p.id === S.me), make(S, t) {
+    return { from: coachName(S, t.id), subject: "Devenir IGL ?", kind: "team", body: "Le coach aime ta lecture du jeu et veut te confier les appels.", options: [
+      { id: "a", label: "Accepter le rôle d'IGL", sub: "Leadership en hausse, plus de pression.", fx: { k: "car", igl: true, coach: 3, lead: .6, text: "Tu deviens l'IGL de l'équipe." } },
+      { id: "b", label: "Pas maintenant", sub: "Tu restes concentré sur ton jeu.", fx: { k: "car", text: "Le coach comprend." } }] };
+  } },
+  { key: "interview", w: .9, when: S => S.car.rep >= 8, make(S) {
+    const m = pick(MEDIA);
+    return { from: m, subject: "Demande d'interview", kind: "media", body: `${m} veut ton avis sur ta saison et sur tes prochains adversaires.`, options: [
+      { id: "a", label: "Rester humble", sub: "Réputation en légère hausse.", fx: { k: "car", rep: .8, followers: 40, post: `${myP(S).name} en interview : « On bosse, on ne s'enflamme pas. »`, text: "Interview propre." } },
+      { id: "b", label: "Afficher tes ambitions", sub: "Plus d'abonnés, le coach surveille.", fx: { k: "car", followers: 150, coach: -1, post: `${myP(S).name} : « Je veux les Champs, rien d'autre. »`, text: "Ton interview tourne beaucoup." } },
+      { id: "c", label: "Allumer les rivaux", sub: "Buzz énorme, réputation et coach en baisse.", fx: { k: "car", followers: 400, rep: -1.5, coach: -4, post: `${myP(S).name} se moque de ses prochains adversaires en interview.`, text: "Polémique garantie." } }] };
+  } },
+  { key: "party", w: .6, when: (S, t) => t, make(S, t) {
+    return { from: "L'équipe", subject: "Soirée d'équipe", kind: "team", body: "Les gars sortent ce soir pour souder le groupe.", options: [
+      { id: "a", label: "Y aller", sub: "Relations +4 avec tout le monde, fatigue +12.", fx: { k: "car", relAll: 4, fatigue: 12, morale: 6, chem: 3, text: "Bonne soirée, réveil difficile." } },
+      { id: "b", label: "Rester t'entraîner", sub: "Un peu d'expérience, relations -2.", fx: { k: "car", relAll: -2, xp: .4, text: "Session solo jusqu'à 2 h." } }] };
+  } },
+  { key: "wrist", w: .7, when: S => myP(S).fatigue >= 45, make(S) {
+    return { from: "Kiné", subject: "Douleur au poignet", kind: "player", body: "Tu forces trop : ton poignet commence à tirer.", options: [
+      { id: "a", label: "Repos 4 jours", sub: "Pas d'entraînement, fatigue en forte baisse. Coach -2.", fx: { k: "car", rest: 4, fatigue: -25, coach: -2, text: "Tu lèves le pied." } },
+      { id: "b", label: "Serrer les dents", sub: "Fatigue +8, forme en baisse.", fx: { k: "car", fatigue: 8, form: -1, text: "Tu continues malgré la douleur." } }] };
+  } },
+  { key: "mentor", w: .5, when: (S, t) => t && t.roster.some(id => id !== S.me && S.players[id].age >= 25 && roleNote(S.players[id]) > roleNote(myP(S))), make(S, t) {
+    const q = t.roster.map(id => S.players[id]).filter(p => p.id !== S.me && p.age >= 25).sort((a, b) => roleNote(b) - roleNote(a))[0];
+    return { from: q.name, subject: "Des conseils d'un ancien", kind: "player", body: `${q.name} propose de revoir tes VOD avec toi chaque semaine.`, options: [
+      { id: "a", label: "Avec plaisir", sub: "Lecture de jeu +0,6, relation +6.", fx: { k: "car", attr: { iq: .6 }, lead: .3, rel: { pid: q.id, d: 6 }, text: `${q.name} t'apprend beaucoup.` } },
+      { id: "b", label: "Je préfère bosser seul", sub: "Relation -4.", fx: { k: "car", rel: { pid: q.id, d: -4 }, text: "Chacun son chemin." } }] };
+  } },
+  { key: "tryout", w: 1.2, when: (S, t) => !t && S.car.rep >= 2, make(S) {
+    const tid = pick(S.chOrder.concat(S.acOrder || []).filter(id => S.teams[id] && !(S.car.rejected[id] && daysBetween(S.car.rejected[id], S.date) < 45)));
+    if (!tid) return null; const tm = S.teams[tid];
+    return { from: tm.name, subject: "Invitation à un essai", kind: "transfer", body: `${tm.name} t'invite à un essai en scrim cette semaine.`, options: [
+      { id: "a", label: "Aller à l'essai", sub: "Si tu convaincs, une offre peut suivre.", fx: { k: "car", tryout: tid, fatigue: 3, text: "Essai joué." } },
+      { id: "b", label: "Décliner", sub: "Tu restes sur les Opens.", fx: { k: "car", text: "Une autre fois." } }] };
+  } },
+  { key: "content", w: .6, when: S => S.car.followers >= 1500, make(S) {
+    const cash = Math.round((200 + S.car.followers * .02) / 50) * 50;
+    return { from: pick(SPONSOR_NAMES), subject: "Une vidéo sponsorisée ?", kind: "sponsor", body: `Une marque te propose ${fmtMoney(cash)} pour une vidéo sur ta chaîne.`, options: [
+      { id: "a", label: `Accepter (${fmtMoney(cash)})`, sub: "Fatigue +3.", fx: { k: "car", money: cash, fatigue: 3, followers: 60, text: "Vidéo en ligne." } },
+      { id: "b", label: "Refuser", sub: "Tu restes concentré.", fx: { k: "none" } }] };
+  } },
+  { key: "bootcamp", w: .5, when: (S, t) => t && t.div !== "MIX" && S.money >= 400, make(S, t) {
+    return { from: coachName(S, t.id), subject: "Bootcamp avant la prochaine échéance", kind: "team", body: "L'équipe part en bootcamp une semaine. Chacun paie une partie du logement (400 $).", options: [
+      { id: "a", label: "Payer et y aller", sub: "Maîtrise des modes +3, relations +3.", fx: { k: "car", money: -400, mast: 3, relAll: 3, coach: 2, text: "Une semaine intense et utile." } },
+      { id: "b", label: "Ne pas y aller", sub: "Le coach n'aime pas ça.", fx: { k: "car", coach: -4, relAll: -2, text: "Tu restes chez toi." } }] };
+  } },
+  { key: "fanmeet", w: .4, when: S => S.car.followers >= 5000, make(S) {
+    return { from: "Communauté", subject: "Rencontre avec les fans", kind: "media", body: "Un événement fans t'invite en dédicace ce week-end.", options: [
+      { id: "a", label: "Y aller", sub: "Abonnés +4 %, fatigue +4.", fx: { k: "car", followersPct: .04, fatigue: 4, morale: 4, text: "Les fans sont ravis." } },
+      { id: "b", label: "Pas cette fois", sub: "Rien ne change.", fx: { k: "none" } }] };
+  } },
+];
+function careerEvent(S) {
+  const C = S.car, me = myP(S), tid = followTid(S), t = tid && S.teams[tid] && S.teams[tid].div !== "MIX" ? S.teams[tid] : null;
+  if (R() > .085 || C.retired) return;
+  const ok = CAR_EVENTS.filter(e => (!C.cd[e.key] || daysBetween(C.cd[e.key], S.date) > 50) && e.when(S, t));
+  if (!ok.length) return;
+  const e = wpick(ok, x => x.w); const m = e.make(S, t); if (!m) return;
+  C.cd[e.key] = S.date; msg(S, m);
+  void me;
+}
+FX.car = function (S, f) {
+  const C = S.car, me = myP(S), tid = followTid(S), t = tid && S.teams[tid];
+  if (f.coach) C.coach = clamp(C.coach + f.coach, 0, 100);
+  if (f.rel) C.rel[f.rel.pid] = clamp((C.rel[f.rel.pid] == null ? 50 : C.rel[f.rel.pid]) + f.rel.d, 0, 100);
+  if (f.relAll && t) for (const id of t.roster) if (id !== S.me) C.rel[id] = clamp((C.rel[id] == null ? 50 : C.rel[id]) + f.relAll, 0, 100);
+  if (f.chem && t) t.chem = clamp(t.chem + f.chem, 10, 100);
+  if (f.morale) me.morale = clamp(me.morale + f.morale, 5, 100);
+  if (f.fatigue) me.fatigue = clamp(me.fatigue + f.fatigue, 0, 100);
+  if (f.form) me.form = clamp(me.form + f.form, -3, 3);
+  if (f.conf) me.m.conf = clamp(me.m.conf + f.conf, 3, 20);
+  if (f.lead) me.m.lead = clamp(r1(me.m.lead + f.lead), 1, 20);
+  if (f.attr) for (const [k, v] of Object.entries(f.attr)) me.a[k] = clamp(r1(me.a[k] + v), 1, 20);
+  if (f.mast) for (const m of Object.keys(me.mast)) me.mast[m] = clamp(me.mast[m] + f.mast, 30, 95);
+  if (f.money) money(S, f.money, f.money > 0 ? "Gains" : "Fonctionnement", f.why || "Carrière");
+  if (f.followers) C.followers = Math.max(50, C.followers + f.followers);
+  if (f.followersPct) C.followers = Math.round(C.followers * (1 + f.followersPct));
+  if (f.rep) C.rep = clamp(r1(C.rep + f.rep), 0, 100);
+  if (f.xp) { C.xp = r1(C.xp + f.xp); C.xpTot = r1(C.xpTot + f.xp); }
+  if (f.rest) { C.restUntil = addDays(S.date, f.rest); }
+  if (f.igl && t) { for (const id of t.roster) S.players[id].igl = false; me.igl = true; }
+  if (f.sponsor) C.sponsors.push(Object.assign({ since: S.date }, f.sponsor));
+  if (f.post) addPost(S, { who: pick(MEDIA), handle: "@media", kind: "media", text: f.post });
+  if (f.tryout) {
+    const tm = S.teams[f.tryout], st = starters(S, f.tryout), weakest = st.length ? Math.min(...st.map(p => roleNote(p))) : 0;
+    const perf = roleNote(me) + gauss() * .9 + me.form * .2;
+    if (perf > weakest - .3) { careerOfferMsg(S, f.tryout, 1); return `Essai réussi : ${tm.name} t'envoie une offre !`; }
+    C.rejected[f.tryout] = S.date; return `Essai moyen : ${tm.name} ne donne pas suite.`;
+  }
+  return f.text || null;
+};
+FX.carSign = (S, f) => careerSign(S, f.tid, f.salary, f.years);
+FX.carNego = (S, f) => {
+  if (R() < sig(f.want * 1.3 - .2)) return careerSign(S, f.tid, Math.round(f.salary * 1.2 / 1000) * 1000, f.years);
+  S.car.rejected[f.tid] = S.date; return `${S.teams[f.tid].name} retire son offre.`;
+};
+FX.carRefuse = (S, f) => { S.car.rejected[f.tid] = S.date; return "Offre refusée."; };
+FX.carExtend = (S, f) => { const me = myP(S); me.salary = f.salary; me.until = S.season + f.years; S.car.coach = clamp(S.car.coach + 3, 0, 100); return `Prolongé jusqu'en ${me.until}.`; };
+function careerSummary(S) {
+  const me = myP(S), C = S.car, car = me.car;
+  const seasons = C.seasons.slice();
+  return { name: me.name, age: me.age, seasons: seasons.length, maps: car.maps, k: car.k, d: car.d, mvp: car.mvp, titles: C.trophies, best: C.best, rep: Math.round(C.rep), followers: C.followers, teams: C.teams, mom: C.mom, open: C.open, peak: Math.max(note(me), ...seasons.map(s => s.note || 0)) };
+}
+
 /* ---------- Divers ---------- */
 function fmtMoney(n) { const s = Math.round(Math.abs(n)); const t = s >= 1e6 ? (s / 1e6).toFixed(2).replace(/\.?0+$/, "") + " M$" : s >= 1e3 ? Math.round(s / 1e3) + " k$" : s + " $"; return (n < 0 ? "-" : "") + t; }
 function flag(code) { if (!code || code.length !== 2) return ""; return String.fromCodePoint(...[...code.toUpperCase()].map(c => 127397 + c.charCodeAt(0))); }
 const seasonDelta = p => r1(roleNote(p) - (p.n0 == null ? roleNote(p) : p.n0));
 
 const API = {
-  setData, newGame, continueGame, nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
+  setData, newGame, newCareer, continueGame, followTid, resolveMoment, careerMatchToday, careerSpend, xpCost, careerSetup, careerPerso, careerStream, careerRequestTransfer, careerLeave, careerLeaveCost, careerRetire, careerPost, careerReply, careerTrainSpeed, careerSummary, coachName, CAR_KIND, SETUPS, PERSO_COACH, TONES, TRAITS, divLabel,
+  nextSeason, nextEvent, eventName, userMatchToday, fmtDate, addDays, dow,
   emergencyPick, emergencySign, intelOf,
   SETTINGS, SET_KEYS, INSTR_ROLES, RISK, LANES, INTENSITY, setSetting, setInstr, instrFit, styleEdge, counterSet, scoutSet, ensureAll, ensureTactics, savePreset, applyPreset, deletePreset, defaultSet,
   setTrain, trainSpeed, growth, ACADEMIES, ACADEMY_COST, ACADEMY_MONTHLY, openAcademy, userAcademy, userAcademies, acOfPlayer, promote, demote, loanOut, recallLoan, listForSale, releaseYouth, scoutYouth, YOUTH_SCOUT, chalTable, chalTeams, quickSeries,

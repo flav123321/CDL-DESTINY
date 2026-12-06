@@ -26,7 +26,8 @@ const page = rd("manager2/game.html")
   .replace("/*__FONTS__*/", () => fonts)
   .replace("/*__DATA__*/", () => "window.CDLM_DATA=" + safe(JSON.stringify(data)) + ";")
   .replace("/*__ENGINE__*/", () => safe(rd("manager2/engine.js")))
-  .replace("/*__LIVE__*/", () => safe(rd("manager2/live-map.js") + "\n" + rd("manager2/live-ui.js")));
+  .replace("/*__LIVE__*/", () => safe(rd("manager2/live-map.js") + "\n" + rd("manager2/live-ui.js")))
+  .replace("/*__CAREER__*/", () => safe(rd("manager2/career-ui.js")));
 
 fs.mkdirSync(path.join(here, "dist"), { recursive: true });
 fs.writeFileSync(path.join(here, "dist/play.html"), "<meta charset=\"utf-8\">\n" + page);

@@ -164,6 +164,7 @@ function draw() {
     g.fillStyle = sim.t - p.lastHit < .3 ? "#ffffff" : col(p.side); g.beginPath(); g.arc(x, y, r0, 0, 7); g.fill();
     g.strokeStyle = p.side === L.side ? "#eaf0f1" : "#0a1114"; g.lineWidth = 1.5; g.stroke();
     if (p.defusing || (sim.mode === "SND" && sim.planter === p.id && !sim.planted)) { g.strokeStyle = "#f2c14e"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r0 + 3, 0, 7); g.stroke(); }
+    if (sim.focus === p) { const pu = sim.moment ? .5 + .5 * Math.sin(performance.now() / 160) : 0; g.strokeStyle = "#ffd54a"; g.lineWidth = 2.5 + pu * 1.5; g.beginPath(); g.arc(x, y, r0 + 5 + pu * 3, 0, 7); g.stroke(); }
     labels.push({ p, x, y });
   }
   // Noms et barres de vie
@@ -179,7 +180,7 @@ function draw() {
     g.fillStyle = "#2b3a44"; g.fillRect(tx - w / 2, ty + 1, w, 3);
     const hpw = Math.max(0, p.hp) / 100;
     g.fillStyle = hpw > .6 ? col(p.side) : hpw > .3 ? "#f2c14e" : "#ff7468"; g.fillRect(tx - w / 2, ty + 1, w * hpw, 3);
-    g.fillStyle = p.side === L.side ? "#eaf0f1" : "#b6c4c9"; g.fillText(p.name, tx, ty);
+    g.fillStyle = sim.focus === p ? "#ffd54a" : p.side === L.side ? "#eaf0f1" : "#b6c4c9"; g.fillText(p.name, tx, ty);
   }
   // Fil des kills
   const fs = small ? 9 : 12, rowH = fs + (small ? 6 : 9), maxRows = small ? 3 : 5;

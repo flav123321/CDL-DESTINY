@@ -634,6 +634,46 @@ tr.dimrow td{opacity:.72}
 .scrim:hover{background:rgba(255,255,255,.03)}
 .scrim small{display:block;color:var(--dim);font-size:12.5px}
 @media (min-width:1600px){.dagenda{order:0}}
+
+/* ---------- Carrière joueur ---------- */
+.xfeed{display:grid}
+.xfeed.compact .xpost{padding:10px 12px}
+.xpost{display:flex;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.xpost:last-child{border-bottom:0}
+.xpost.me{background:rgba(255,213,74,.05);box-shadow:inset 3px 0 0 #ffd54a}
+.xav{flex:none;width:24px;height:24px;display:grid;place-items:center;font:800 13px/1 var(--display);background:var(--panel3);color:#fff}
+.xav.media{background:#2d5d8a}.xav.team{background:var(--team);color:var(--team-ink)}
+.xh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13.5px}
+.xh b{font-weight:700}
+.xb{font:700 10.5px/1 var(--display);text-transform:uppercase;letter-spacing:.06em;padding:3px 5px;background:var(--panel3)}
+.xb.media{background:#2d5d8a}.xb.team{background:var(--team);color:var(--team-ink)}.xb.me{background:#ffd54a;color:#15191e}
+.xt{margin-top:3px;line-height:1.4}
+.xs{display:flex;gap:16px;margin-top:6px;color:var(--dim);font-size:12.5px}
+.grid.social{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:880px){.grid.social{grid-template-columns:1fr}}
+.momrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
+.momrow:last-child{border-bottom:0}
+.momrow i{flex:none;width:24px;height:24px;display:grid;place-items:center;font-style:normal;font-weight:800;background:var(--panel3)}
+.momrow i.win{background:var(--win);color:#0f1a10}.momrow i.loss{background:var(--loss);color:#1a0f0f}
+.momrow b{display:block}.momrow small{color:var(--dim)}
+.momrow.sm{padding:4px 0;border:0}.momrow.sm i{width:18px;height:18px;font-size:12px}
+.pmhead{display:flex;align-items:center;gap:14px;justify-content:space-between}
+.pmrate{display:grid;place-items:center;min-width:92px;padding:10px 12px;color:#111}
+.pmrate b{font:800 40px/1 var(--display)}.pmrate small{font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em}
+.panel.moment{border-top:4px solid #ffd54a;animation:momIn .25s ease-out}
+.panel.moment .opt{border-left:3px solid #ffd54a}
+.panel.moment .opt span{margin-top:4px}
+@keyframes momIn{from{transform:translateY(6px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.panel.moment{animation:none}}
+.kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;margin-right:4px;font:700 12px/1 var(--display);background:#ffd54a;color:#15191e}
+.attr.xpa{grid-template-columns:1fr auto auto;gap:8px}
+.attr.xpa .btn{padding:4px 8px;min-height:0}
+.attr.xpa .btn{white-space:nowrap;font-size:12.5px}
+.focusp .answered{margin:0}
+.dash.pdash .dnext{grid-column:span 6;order:1}.dash.pdash .dobj{grid-column:span 6;order:2}
+.dash.pdash .dstand{grid-column:span 4;grid-row:span 2;order:3}.dash.pdash .dmsg{grid-column:span 4;order:4}.dash.pdash .dform{grid-column:span 4;order:5}
+.dash.pdash .dplayers{grid-column:span 8;order:6}.dash.pdash .dnews{grid-column:span 12;order:7}
+@media (max-width:1180px){.dash.pdash>*{grid-column:span 6;grid-row:auto}}
 </style>
 
 <div id="app"></div>
@@ -782,7 +822,7 @@ function showCtx(pid, x, y) {
     if (!p.igl) items.push(["setIgl", "Nommer IGL", `data-id="${p.id}"`]);
     for (const [r, def] of Object.entries(E.ROLES)) if (r !== p.role) items.push(["setRole", `Rôle : ${esc(def.long)}`, `data-id="${p.id}" data-r="${r}"`]);
     items.push(["release", "Libérer le joueur", `data-id="${p.id}"`, "danger"]);
-  } else items.push(["offerFor", p.teamId ? "Préparer une offre" : "Proposer un contrat", `data-id="${p.id}"`]);
+  } else if (S.mode !== "player") items.push(["offerFor", p.teamId ? "Préparer une offre" : "Proposer un contrat", `data-id="${p.id}"`]);
   c.innerHTML = `<div class="ctx-h">${face(p, "xs")}<b>${esc(p.name)}</b></div>` + items.map(([a, l, at, cls]) => `<button data-act="${a}" ${at} class="${cls || ""}">${l}</button>`).join("");
   c.hidden = false; placeFloat(c, x - 16, y - 14);
 }
@@ -793,6 +833,7 @@ function onKey(e) {
   if (k === "Escape") { hideCtx(); hideTip(); if (ui.help) { ui.help = false; renderOverlay(); return; } if (ui.sheet) { ui.sheet = null; renderOverlay(); return; } if (ui.msg && ui.view === "inbox") { ui.msg = null; render(); } return; }
   if (ui.live && $("#lv")) { // match en direct
     const L = ui.live;
+    if (L.phase === "map" && L.sim.moment && !L.sim.autoMoment) { const c = L.sim.moment.choices[Number(k) - 1]; if (c) { e.preventDefault(); window.LIVE.lvMoment({ v: c.id }); } return; }
     if (k === " " && L.phase === "map") { e.preventDefault(); window.LIVE.lvPause(); }
     else if (["1", "2", "3", "4"].includes(k) && L.phase === "map") window.LIVE.lvSpeed({ v: [1, 2, 4, 10][Number(k) - 1] });
     else if ((k === "t" || k === "T") && L.phase === "map") window.LIVE.lvTimeout();
@@ -807,7 +848,7 @@ function onKey(e) {
   if (ui.sheet || ui.help) return;
   if (k === " ") { e.preventDefault(); const g = $(".top .go"); if (g && !g.disabled) g.click(); return; }
   if (k === "Enter") { if (tag === "button") return; e.preventDefault(); const g = $(".top .go-fast") || $(".top .go"); if (g) g.click(); return; }
-  const v = KEYS_NAV[k.toLowerCase()];
+  const v = (S.mode === "player" ? KEYS_NAV_P : KEYS_NAV)[k.toLowerCase()];
   if (v) { nav(v); }
 }
 document.addEventListener("keydown", onKey);
@@ -952,8 +993,9 @@ const crest = (id, cls) => crestOf(T(id), cls);
 function applyTeamColors() {
   const st = document.documentElement.style;
   document.body.classList.toggle("big", !!SET.big);
-  if (!S || !S.teams || !S.teams[S.userTeam]) { st.setProperty("--team", "#4a90d9"); st.setProperty("--team-ink", "#fff"); st.setProperty("--team-deep", "#25384d"); return; }
-  const c = S.teams[S.userTeam].color;
+  const ctid = S && S.teams ? (S.mode === "player" ? E.followTid(S) : S.userTeam) : null;
+  if (!ctid || !S.teams[ctid]) { st.setProperty("--team", "#4a90d9"); st.setProperty("--team-ink", "#fff"); st.setProperty("--team-deep", "#25384d"); return; }
+  const c = S.teams[ctid].color;
   st.setProperty("--team", c); st.setProperty("--team-ink", lum(c) > .55 ? "#15191e" : "#ffffff");
   st.setProperty("--team-deep", shadeHex(c, .32));
 }
@@ -1038,6 +1080,7 @@ const NAV = [
 
 /* ---------- Écran de départ ---------- */
 function vStart() {
+  if (ui.start.mode === "player") return vStartP();
   const has = !!loadSave();
   const st = ui.start;
   const teams = D.teams.cdl.slice().sort((a, b) => b.prestige - a.prestige);
@@ -1047,7 +1090,7 @@ function vStart() {
       <h1>CDL MANAGER</h1>
       <p class="dim" style="max-width:620px;margin-top:10px">Prends la tête d'une franchise CDL. Recrute, règle tes plans de jeu pour Hardpoint, Search &amp; Destroy et Hijack, coache tes joueurs en direct et vise les Champs.</p>
       ${installBlock(true) ? `<div style="margin-top:14px">${installBlock(true)}</div>` : ""}
-      ${has ? `<div class="row wrap" style="margin-top:16px"><button class="btn pri" data-act="continueSave">Reprendre ma partie</button><span class="dim">ou crée une nouvelle partie ci-dessous (l'ancienne sera remplacée)</span></div>` : ""}
+      ${modeSwitch()}${has ? `<p class="dim" style="margin-top:8px;font-size:13.5px">Une nouvelle partie remplace l'ancienne (pense à l'enregistrer dans un emplacement).</p>` : ""}
     </section>
     <section class="grid" style="gap:10px">
       <div class="lab">1 · Choisis ta franchise</div>
@@ -1189,7 +1232,7 @@ function vMessage(m) {
     <h2>${esc(m.subject)}</h2>
     <div class="mbody">${esc(m.body)}</div>
     ${extra}
-    ${m.options ? (m.answered ? `<div class="answered"><span class="lab">Ta réponse</span><div style="font-weight:700;margin-top:4px">${esc((m.options.find(o => o.id === m.answered) || {}).label)}</div>${m.result ? `<div class="dim" style="margin-top:4px">${esc(m.result)}</div>` : ""}</div>`
+    ${m.options ? (m.answered ? `<div class="answered"><span class="lab">Ta réponse</span><div style="font-weight:700;margin-top:4px">${esc((m.options.find(o => o.id === m.answered) || { label: "Pas de réponse" }).label)}</div>${m.result ? `<div class="dim" style="margin-top:4px">${esc(m.result)}</div>` : ""}</div>`
       : `<div class="opts">${m.options.map(o => `<button class="opt" data-act="answer" data-m="${m.id}" data-o="${o.id}"><b>${esc(o.label)}</b>${o.sub ? `<span>${esc(o.sub)}</span>` : ""}</button>`).join("")}</div>`) : ""}
   </div></div>`;
 }
@@ -1422,7 +1465,8 @@ function vPlayer(id) {
   const attrRow = a => `<div class="attr ${focus.includes(a.k) ? "foc" : ""}" title="${esc(a.desc)}"><span>${esc(a.label)}</span>${at(p.a[a.k])}</div>`;
   const mentRow = a => `<div class="attr" title="${esc(a.desc)}"><span>${esc(a.label)}</span>${at(p.m[a.k])}</div>`;
   let actions = "";
-  if (mine) {
+  if (S.mode === "player") actions = p.id === S.me ? `<div class="row wrap"><button class="btn pri" data-act="nav" data-v="career">Ouvrir Ma carrière</button></div>` : "";
+  else if (mine) {
     actions = `<div class="panel"><div class="ph"><h3>Gestion</h3></div><div class="pb grid" style="gap:12px">
       <div><div class="lab" style="margin-bottom:6px">Rôle</div><div class="chips">${E.ROLE_KEYS.map(k => `<button class="chip" data-act="setRole" data-id="${p.id}" data-r="${k}" aria-pressed="${p.role === k}">${E.ROLES[k].label} <small>${E.roleNote(p, k).toFixed(1)}</small></button>`).join("")}</div><p class="dim" style="font-size:13px;margin-top:6px">${esc(E.ROLES[p.role].desc)} Meilleur rôle : ${E.ROLES[E.bestRole(p)].label}.</p></div>
       ${youthMine ? "" : `<div class="row wrap">${p.igl ? '<span class="tag igl">IGL de l\'équipe</span>' : `<button class="btn sm" data-act="setIgl" data-id="${p.id}">Nommer IGL</button>`}<span class="dim" style="font-size:13px">L'IGL appelle les plans : son leadership change leur efficacité.</span></div>`}
@@ -1596,19 +1640,19 @@ function vComp() {
   if (tab === "pts") {
     const tb = E.pointsTable(S);
     body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">Points CDL</th><th>Forme</th>${E.SEASON_DATES.majors.map(m => `<th class="num">${m.name.replace("Major ", "M")}</th>`).join("")}<th class="c">Note</th></tr></thead><tbody>
-      ${tb.map((r, i) => `<tr class="${r.id === S.userTeam ? "me" : ""} ${i === 7 ? "cut" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
+      ${tb.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""} ${i === 7 ? "cut" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num"><b>${r.pts}</b></td><td>${formDots(r.id, 5)}</td>${E.SEASON_DATES.majors.map((m, mi) => { const mr = S.majorResults[mi]; return `<td class="num">${mr ? mr.place[r.id] : "-"}</td>`; }).join("")}<td class="c">${noteB(E.teamNote(S, r.id))}</td></tr>`).join("")}
     </tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">Les 8 premiers au classement des points CDL jouent les Champs. Colonnes M1 à M4 : place à chaque Major.</p>`;
   } else if (tab === "qual") {
     const q = E.qualTable(S);
-    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="${r.id === S.userTeam ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
+    body = `<div class="tw"><table><thead><tr><th class="num">#</th><th class="sticky">Équipe</th><th class="num">V</th><th class="num">D</th><th class="num">Diff. maps</th><th>Forme</th></tr></thead><tbody>${q.map((r, i) => `<tr class="${r.id === FT() ? "me" : ""}"><td class="num">${i + 1}</td><td class="sticky"><span class="row" style="gap:8px">${crest(r.id, "sm")}<b>${esc(T(r.id).name)}</b></span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.md > 0 ? "+" : ""}${r.md}</td><td>${formDots(r.id, 5)}</td></tr>${i === 7 ? '<tr class="div"><td colspan="6">Éliminés de la phase finale</td></tr>' : ""}`).join("")}</tbody></table></div><p class="dim" style="font-size:13px;margin-top:6px">5 journées en ligne par Major. Les 8 premiers vont en LAN.</p>`;
   } else if (tab === "bracket") {
     const B = S.bracket;
     if (!B) body = `<div class="panel"><div class="empty">Pas de phase finale en cours. Elle s'ouvre après la 5e journée de qualifs.</div></div>`;
     else body = `<div class="lab" style="margin-bottom:10px">${esc(B.name)}</div><div class="bracket">${["Quarts", "Demies", "Finale"].map((nm, st) => `<div><div class="lab" style="margin-bottom:6px">${nm}</div>${(B.rounds[st] || []).map((pr, i) => { const res = (B.results[st] || [])[i]; return `<div class="bm">${pr.map(id => `<div class="${res ? (res.winner === id ? "w" : "l") : ""}">${crest(id, "sm")}<span class="grow">${esc(T(id).tag)}</span></div>`).join("")}</div>`; }).join("") || '<div class="dim">À venir</div>'}</div>`).join("")}</div>`;
   } else {
-    const rs = S.results.map((r, i) => ({ r, i })).filter(x => x.r.a === S.userTeam || x.r.b === S.userTeam || ui.allRes).reverse().slice(0, 60);
+    const rs = S.results.map((r, i) => ({ r, i })).filter(x => x.r.a === FT() || x.r.b === FT() || ui.allRes).reverse().slice(0, 60);
     body = `<div class="row" style="margin-bottom:8px"><button class="chip" data-act="allRes" aria-pressed="${!!ui.allRes}">Tous les matchs</button></div>
-    <div class="tw"><table><thead><tr><th>Date</th><th>Événement</th><th>Match</th><th class="c">Score</th></tr></thead><tbody>${rs.map(({ r, i }) => `<tr class="click ${r.a === S.userTeam || r.b === S.userTeam ? (r.winner === S.userTeam ? "me" : "") : ""}" data-act="openSeries" data-i="${i}"><td>${esc(E.fmtDate(r.date))}</td><td class="dim">${esc(r.label)}</td><td>${crest(r.a, "sm")} ${esc(T(r.a).tag)} <span class="dim">vs</span> ${esc(T(r.b).tag)} ${crest(r.b, "sm")}</td><td class="c mono"><b class="${r.winner === r.a ? "" : "dim"}">${r.wins[0]}</b>-<b class="${r.winner === r.b ? "" : "dim"}">${r.wins[1]}</b></td></tr>`).join("") || '<tr><td colspan="4" class="empty">Aucun match joué.</td></tr>'}</tbody></table></div>`;
+    <div class="tw"><table><thead><tr><th>Date</th><th>Événement</th><th>Match</th><th class="c">Score</th></tr></thead><tbody>${rs.map(({ r, i }) => `<tr class="click ${r.a === FT() || r.b === FT() ? (r.winner === FT() ? "me" : "") : ""}" data-act="openSeries" data-i="${i}"><td>${esc(E.fmtDate(r.date))}</td><td class="dim">${esc(r.label)}</td><td>${crest(r.a, "sm")} ${esc(T(r.a).tag)} <span class="dim">vs</span> ${esc(T(r.b).tag)} ${crest(r.b, "sm")}</td><td class="c mono"><b class="${r.winner === r.a ? "" : "dim"}">${r.wins[0]}</b>-<b class="${r.winner === r.b ? "" : "dim"}">${r.wins[1]}</b></td></tr>`).join("") || '<tr><td colspan="4" class="empty">Aucun match joué.</td></tr>'}</tbody></table></div>`;
   }
   return `<div class="page-h"><h1>Compétitions</h1><span class="dim">Saison ${S.season}</span></div>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-g="comp" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join("")}</div>${body}`;
@@ -1618,9 +1662,9 @@ function vComp() {
 function vCalendar() {
   const rows = S.calendar.map((e, i) => {
     let mine = "";
-    if (e.type === "qual") { const p = e.pairs.find(x => x.includes(S.userTeam)); if (p) { const o = p[0] === S.userTeam ? p[1] : p[0]; mine = `${crest(o, "sm")} ${esc(T(o).tag)}`; } }
-    const res = S.results.find(r => r.date === e.date && (r.a === S.userTeam || r.b === S.userTeam));
-    const rtxt = res ? `<b class="${res.winner === S.userTeam ? "win" : "loss"}">${res.winner === S.userTeam ? "V" : "D"} ${res.a === S.userTeam ? res.wins.join("-") : res.wins.slice().reverse().join("-")}</b>` : "";
+    if (e.type === "qual") { const p = e.pairs.find(x => x.includes(FT())); if (p) { const o = p[0] === FT() ? p[1] : p[0]; mine = `${crest(o, "sm")} ${esc(T(o).tag)}`; } }
+    const res = S.results.find(r => r.date === e.date && (r.a === FT() || r.b === FT()));
+    const rtxt = res ? `<b class="${res.winner === FT() ? "win" : "loss"}">${res.winner === FT() ? "V" : "D"} ${res.a === FT() ? res.wins.join("-") : res.wins.slice().reverse().join("-")}</b>` : "";
     return `<div class="ev ${i < S.cIdx ? "past" : ""} ${i === S.cIdx ? "next" : ""}"><span class="mono dim">${esc(E.fmtDate(e.date))}</span><span>${esc(E.eventName(S, e))}</span><span class="row">${mine}${rtxt}</span></div>`;
   });
   return `<div class="page-h"><h1>Calendrier</h1><span class="dim">Saison ${S.season}</span></div><div class="cal">${rows.join("")}</div>`;
@@ -1710,7 +1754,7 @@ function vOptions() {
         <button class="btn danger" data-act="newGame">Nouvelle partie</button>
       </div></div></div>`;
   } else if (tab === "img") {
-    const sel = ui.imgTeam || S.userTeam, t = T(sel);
+    const sel = ui.imgTeam || FT() || S.order[0], t = T(sel);
     const teams = S.order.concat(Object.keys(S.teams).filter(id => !S.order.includes(id) && S.teams[id].roster && S.teams[id].roster.length)).filter((v, i, a) => a.indexOf(v) === i);
     const pick = (kind, id, has) => `<label class="btn sm">${has ? "Changer" : "Choisir une image"}<input type="file" accept="image/*" data-img="${kind}" data-id="${esc(id)}" hidden></label>${has ? `<button class="btn sm danger" data-act="imgDel" data-kind="${kind}" data-id="${esc(id)}">Retirer</button>` : ""}`;
     const pend = ui.pendingImgs || [];
@@ -1784,7 +1828,7 @@ function vMatchday() {
 /* ---------- Analyse d'une série ---------- */
 function vSeriesSheet(i) {
   const r = S.results[i]; if (!r) return "";
-  const me = S.userTeam;
+  const me = FT();
   const pr = side => Object.entries(r.stats || {}).filter(([pid, st]) => st.side === side).map(([pid, st]) => ({ p: P(pid), st }));
   const tbl = side => `<div class="tw"><table><thead><tr><th class="sticky">${crest(side, "sm")} Joueur</th><th class="num">K</th><th class="num">M</th><th class="num">K/D</th><th class="num">Temps de zone</th><th class="num">Plants, defuses, Spikes</th><th class="num">1ers kills S&amp;D</th><th class="c">Note /10</th></tr></thead><tbody>${pr(side).sort((a, b) => (b.st.rating || 0) - (a.st.rating || 0)).map(({ p, st }) => `<tr><td class="sticky"><b>${esc(p ? p.name : "?")}</b>${r.mvp && p && r.mvp === p.id ? ' <span class="tag igl">MVP</span>' : ""}</td><td class="num">${st.k}</td><td class="num">${st.d}</td><td class="num">${kd(st.k, st.d)}</td><td class="num">${mmss(st.hp || 0)}</td><td class="num">${st.obj}</td><td class="num">${st.fb || 0}</td><td class="c">${st.rating ? rateB(st.rating) : "-"}</td></tr>`).join("")}</tbody></table></div>`;
   const ia = r.a === me ? 0 : r.b === me ? 1 : 0;
@@ -1821,6 +1865,7 @@ function render() {
   if (S && S.teams && E.ensureAll) E.ensureAll(S);
   applyTeamColors();
   if (!S) { app.innerHTML = vStart(); $("#ov").innerHTML = ""; bindStart(); return; }
+  if (S.mode === "player") return renderP();
   let body = "";
   const v = ui.view;
   if (v === "home") body = vHome();
@@ -1845,11 +1890,13 @@ function renderOverlay() {
   if (ui.sheet && ui.sheet.kind === "player") ov.innerHTML = vPlayer(ui.sheet.id);
   else if (ui.sheet && ui.sheet.kind === "series") ov.innerHTML = vSeriesSheet(ui.sheet.i);
   else if (ui.sheet && ui.sheet.kind === "scrim") ov.innerHTML = vScrimSheet(ui.sheet.i);
+  else if (ui.sheet && ui.sheet.kind === "pm") ov.innerHTML = vPostMatch(ui.sheet.i);
   else ov.innerHTML = "";
   if (ui.help) ov.innerHTML += vHelp();
   hideTip();
 }
 function bindStart() {
+  if (ui.start.mode === "player") return bindStartP();
   const n = $("#mname"); if (n) n.oninput = () => ui.start.name = n.value;
   const r = $("#rename"); if (r) r.onchange = () => { ui.start.rename = r.checked; $("#renbox").classList.toggle("hide", !r.checked); };
   for (const [id, k] of [["tname", "tname"], ["ttag", "ttag"], ["tcol", "tcol"]]) { const el = $("#" + id); if (el) el.oninput = () => ui.start[k] = el.value; }
@@ -1858,6 +1905,7 @@ function nav(v) { ui.view = v; ui.sheet = null; ui.sel = null; ui.swap = false; 
 
 /* ---------- Avancer ---------- */
 function go(fast) {
+  if (isP()) return goP(fast);
   if (S.phase === "offseason") {
     if (ui.view !== "offseason") { nav("offseason"); return; }
     E.nextSeason(S); save(); ui.msg = null; toast(`Saison ${S.season} lancée.`); nav("home"); return;
@@ -1869,6 +1917,7 @@ function go(fast) {
   afterContinue(r);
 }
 function afterContinue(r) {
+  if (isP()) return afterP(r);
   save();
   if (r.why === "match") { nav("matchday"); return; }
   if (r.why === "offseason") { nav("offseason"); return; }
@@ -1945,7 +1994,7 @@ const ACT = {
   exportSave() { const s = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); navigator.clipboard && navigator.clipboard.writeText(s).then(() => toast("Sauvegarde copiée."), () => prompt("Copie ce texte :", s)); },
   importSave() { const v = prompt("Colle ta sauvegarde :"); if (!v) return; try { const s = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!s.teams || !s.players) throw 0; S = s; save(); nav("home"); toast("Partie chargée."); } catch (e) { toast("Sauvegarde illisible."); } },
   slotSave(d) {
-    const meta = { team: ut().name, manager: S.manager, date: E.fmtDate(S.date, true), saved: new Date().toLocaleDateString("fr-FR") };
+    const meta = { team: isP() ? `Carrière : ${ME().name}` : ut().name, manager: S.manager, date: E.fmtDate(S.date, true), saved: new Date().toLocaleDateString("fr-FR") };
     try { localStorage.setItem(slotKey(d.n), JSON.stringify({ meta, S })); toast(`Partie enregistrée dans l'emplacement ${d.n}.`); }
     catch (e) { toast("Plus assez de place sur l'appareil. Efface un emplacement ou des images."); }
     render();
@@ -2013,6 +2062,9 @@ document.addEventListener("change", e => {
 </script>
 <script>
 /*__LIVE__*/
+</script>
+<script>
+/*__CAREER__*/
 </script>
 <script>
 S = loadSave();

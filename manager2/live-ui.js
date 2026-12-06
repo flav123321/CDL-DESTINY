@@ -9,7 +9,8 @@ function startLive() {
   const pm = S.pendingMatch; if (!pm) return;
   if (!ui.series) ui.series = { key: "", ser: E.newSeries(S, pm.a, pm.b, pm.firstTo, pm.label) };
   const ser = ui.series.ser;
-  ui.live = { ser, side: pm.a === S.userTeam ? 0 : 1, speed: SET.speed || 2, paused: false, sim: null, phase: "map", kfeed: [], feed: [], deaths: [], booms: [], evIdx: 0, acc: 0, steps: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
+  const mySide = isP() ? (E.starters(S, pm.a).some(p => p.id === S.me) ? 0 : 1) : (pm.a === S.userTeam ? 0 : 1);
+  ui.live = { ser, side: mySide, speed: SET.speed || 2, paused: false, sim: null, phase: "map", kfeed: [], feed: [], deaths: [], booms: [], evIdx: 0, acc: 0, steps: 0, last: 0, sbT: 0, sbTab: "map", colors: sideColors(pm.a, pm.b), nextPlan: null };
   nextMap();
   renderLive();
   requestAnimationFrame(loop);
@@ -18,6 +19,8 @@ function nextMap() {
   const L = ui.live;
   L.sim = E.mapSimFor(S, L.ser);
   if (L.nextPlan) { applyPlan(L.sim, L.side, L.nextPlan); L.nextPlan = null; }
+  if (isP() && L.sim.focus) L.sim.autoMoment = false; // carrière : c'est toi qui décides tes moments clés
+  L.momentUI = false;
   L.layout = L.sim.L;
   L.kfeed = []; L.deaths = []; L.booms = []; L.bg = null; L.feed = []; L.evIdx = 0; L.phase = "map"; L.acc = 0; L.steps = 0; L.sbTab = "map";
 }
@@ -31,7 +34,8 @@ function applyPlan(sim, i, pl) {
 }
 // Un pas de simulation en direct (0,25 s de jeu). L'IA adverse réfléchit toutes les 0,5 s comme en simulation rapide.
 function liveStep(L) {
-  if (L.steps++ % 2 === 0) E.aiAdjust(L.sim, L.side);
+  if (L.sim.moment && !L.sim.autoMoment) return;
+  if (L.steps++ % 2 === 0) E.aiAdjust(L.sim, isP() ? -1 : L.side);
   E.stepMap(L.sim, STEP);
 }
 function loop(ts) {
@@ -42,8 +46,9 @@ function loop(ts) {
     if (!L.paused) {
       gdt = dt * GS_PER_SEC * L.speed;
       L.acc += gdt;
-      while (L.acc >= STEP && !L.sim.done) { liveStep(L); L.acc -= STEP; }
+      while (L.acc >= STEP && !L.sim.done) { liveStep(L); L.acc -= STEP; if (L.sim.moment && !L.sim.autoMoment) { L.acc = 0; break; } }
     }
+    if (L.sim.moment && !L.sim.autoMoment && !L.momentUI) { L.momentUI = true; pumpEvents(); renderLive(); }
     pumpEvents();
     tickFx(dt, gdt);
     if (L.sim.done) { endMap(); requestAnimationFrame(loop); return; }
@@ -134,13 +139,40 @@ function planPanel() {
   }
   return `<div class="lab" style="margin:2px 0 6px">Plan · ${E.MODES[sim.mode]}</div>${chips(E.PLANS[sim.mode], "main", s.plan.main)}<p class="dim" style="font-size:12.5px;margin-top:6px">${esc(E.PLANS[sim.mode][s.plan.main].desc)}</p>`;
 }
+// Carrière : ton joueur pendant la map, et le choix à faire quand un moment clé arrive.
+function focusPanel() {
+  const L = ui.live, sim = L.sim, fp = sim.focus;
+  if (!fp) return `<div class="panel"><div class="pb dim">Tu es remplaçant sur ce match.</div></div>`;
+  const o = fp.order && fp.order.until > sim.t ? fp.order : null;
+  const log = sim.momentLog || [];
+  return `<div class="panel focusp"><div class="ph"><h3>${esc(fp.name)}</h3><span class="right tag">${esc(E.ROLES[fp.role].label)}</span></div><div class="pb grid" style="gap:8px">
+    <div class="row" style="gap:14px"><span><span class="lab">Kills</span> <b>${fp.k}</b></span><span><span class="lab">Morts</span> <b>${fp.d}</b></span><span><span class="lab">Vie</span> <b>${fp.alive ? Math.round(fp.hp) : "mort"}</b></span><span class="right"><span class="lab">Moments</span> <b>${log.length}</b></span></div>
+    ${o ? `<div class="answered"><span class="lab">Consigne en cours</span><div style="font-weight:700;margin-top:2px">${esc(o.label)}</div></div>` : `<p class="dim" style="font-size:13px">${sim.momentsLeft > 0 ? "Le match s'arrêtera sur ton prochain moment clé." : "Plus de moment clé sur cette map."}</p>`}
+    ${log.length ? `<div>${log.slice(-3).reverse().map(m => `<div class="momrow sm"><i class="${["loss", "", "win"][m.grade]}">${["✕", "•", "✓"][m.grade]}</i><span class="grow"><small>${esc(m.label)}</small></span></div>`).join("")}</div>` : ""}
+  </div></div>`;
+}
+function momentPanel() {
+  const L = ui.live, m = L.sim.moment, fp = L.sim.focus;
+  const hint = { good: ["Bonne idée", "win"], mid: ["Jouable", ""], bad: ["Risqué", "loss"] };
+  return `<div class="panel moment"><div class="ph"><h3>Moment clé</h3><span class="right tag warn">Match en pause</span></div><div class="pb grid" style="gap:10px">
+    <div><b style="font:800 italic 24px/1.05 var(--display);text-transform:uppercase">${esc(m.title)}</b><p class="dim" style="margin-top:4px">${esc(m.sub || "")}</p></div>
+    <div class="opts">${m.choices.map((c, i) => { const h = hint[c.hint]; return `<button class="opt" data-act="lvMoment" data-v="${c.id}"><b><kbd class="kbd">${i + 1}</kbd>${esc(c.label)}</b><span>${esc(c.desc)}</span><span class="${h[1]}" style="font-weight:700">Ton instinct : ${h[0]}</span></button>`; }).join("")}</div>
+    <p class="dim" style="font-size:12.5px">L'instinct dépend de ta lecture de jeu (${Math.round(fp.iq * 20)}) : il peut se tromper.</p>
+  </div></div>`;
+}
 function renderLive() {
   const L = ui.live; if (!L) { $("#lv").innerHTML = ""; return; }
   const ser = L.ser, sim = L.sim, me = L.side;
   const A = T(ser.a), B = T(ser.b);
   const m = ser.plan[ser.maps.length] || ser.plan[ser.maps.length - 1];
   let side = "";
-  if (L.phase === "map") {
+  if (L.phase === "map" && isP()) {
+    side = `${sim.moment && !sim.autoMoment ? momentPanel() : focusPanel()}
+      <div class="panel"><div class="pb row wrap" style="gap:6px">${[1, 2, 4, 10].map(v => `<button class="chip" data-act="lvSpeed" data-v="${v}" aria-pressed="${L.speed === v && !L.paused}">x${v}</button>`).join("")}
+          <button class="chip" data-act="lvPause" aria-pressed="${L.paused}">Pause</button><button class="btn sm" data-act="lvSkip">Finir la map</button></div></div>
+      <div class="panel"><div class="ph"><h3>Commentaires</h3></div><div class="feed" id="feed">${feedHtml()}</div></div>
+      <div><div class="row" style="margin-bottom:6px"><button class="chip" data-act="lvSb" data-v="map" aria-pressed="${L.sbTab === "map"}">Cette map</button><button class="chip" data-act="lvSb" data-v="ser" aria-pressed="${L.sbTab === "ser"}">Série</button></div><div id="sb">${scoreboard()}</div></div>`;
+  } else if (L.phase === "map") {
     side = `<div class="panel"><div class="pb">
         <div id="mplan" data-role="${sim.mode === "SND" ? (sim.att === me ? "att" : "def") : ""}">${planPanel()}</div>
         <div class="row wrap" style="margin-top:12px;gap:6px">
@@ -156,7 +188,12 @@ function renderLive() {
     const last = ser.maps[ser.maps.length - 1];
     const lw = last.winner === me;
     let next = "";
-    if (L.phase === "between") {
+    if (L.phase === "between" && isP()) {
+      const nm = ser.plan[ser.maps.length];
+      next = `<div class="panel"><div class="ph"><h3>Map ${ser.maps.length + 1} · ${E.MODES[nm.mode]} · ${esc(nm.map)}</h3></div><div class="pb">
+        <p class="dim" style="font-size:13.5px;margin-bottom:10px">Le coach garde ses plans. Prépare-toi pour tes prochains moments clés.</p>
+        <div class="row wrap"><button class="btn pri" data-act="lvNextMap">Lancer la map ${ser.maps.length + 1}</button><button class="btn" data-act="lvSimRest">Simuler la fin de la série</button></div></div></div>`;
+    } else if (L.phase === "between") {
       const nm = ser.plan[ser.maps.length];
       const tbl = nm.mode === "SND" ? null : E.PLANS[nm.mode];
       const cur = nm.mode === "SND" ? { att: E.planFor(S, S.userTeam, "SND", nm.map, "att"), def: E.planFor(S, S.userTeam, "SND", nm.map, "def") } : { main: E.planFor(S, S.userTeam, nm.mode, nm.map) };
@@ -167,7 +204,7 @@ function renderLive() {
         <div class="row wrap" style="margin-top:12px"><button class="btn pri" data-act="lvNextMap">Lancer la map ${ser.maps.length + 1}</button><button class="btn" data-act="lvSimRest">Simuler la fin de la série</button></div>
       </div></div>`;
     } else {
-      const won = ser.winner === S.userTeam;
+      const won = ser.winner === (me === 0 ? ser.a : ser.b);
       next = `<div class="panel"><div class="pb grid" style="gap:10px"><h2 style="font-size:30px" class="${won ? "win" : "loss"}">${won ? "Victoire" : "Défaite"} ${me === 0 ? ser.wins.join("-") : ser.wins.slice().reverse().join("-")}</h2><button class="btn pri" data-act="lvFinish">Voir l'analyse du match</button></div></div>`;
     }
     side = `<div class="panel"><div class="pb"><div class="lab">Map ${ser.maps.length} · ${E.MODES[last.mode]} · ${esc(last.map)}</div><h2 style="font-size:28px;margin-top:6px" class="${lw ? "win" : "loss"}">${lw ? "Map gagnée" : "Map perdue"} ${me === 0 ? last.score.join("-") : last.score.slice().reverse().join("-")}</h2></div></div>${next}
@@ -201,10 +238,11 @@ window.LIVE = {
     } else E.setPlan(sim, me, d.v);
     const pl = $("#mplan"); if (pl) pl.innerHTML = planPanel();
   },
-  lvTimeout() { const L = ui.live; if (E.timeout(L.sim, L.side)) renderLive(); },
+  lvTimeout() { const L = ui.live; if (isP()) return; if (E.timeout(L.sim, L.side)) renderLive(); },
+  lvMoment(d) { const L = ui.live; if (!L || !L.sim.moment) return; E.resolveMoment(L.sim, d.v); L.momentUI = false; L.paused = false; L.last = 0; renderLive(); },
   lvSpeed(d) { const L = ui.live; L.speed = Number(d.v); L.paused = false; renderLive(); },
   lvPause() { const L = ui.live; L.paused = !L.paused; renderLive(); },
-  lvSkip() { const L = ui.live; let g = 0; while (!L.sim.done && g++ < 6000) { E.aiAdjust(L.sim, L.side); E.stepMap(L.sim, .5); } L.evIdx = Math.max(L.evIdx, L.sim.events.length - 12); endMap(); },
+  lvSkip() { const L = ui.live; let g = 0; if (L.sim.focus) { L.sim.autoMoment = true; if (L.sim.moment) E.resolveMoment(L.sim, L.sim.moment.choices.slice().sort((a, b) => b.seen - a.seen)[0].id); } while (!L.sim.done && g++ < 6000) { E.aiAdjust(L.sim, L.side); E.stepMap(L.sim, .5); } L.evIdx = Math.max(L.evIdx, L.sim.events.length - 12); endMap(); },
   lvSb(d) { ui.live.sbTab = d.v; const sb = $("#sb"); if (sb) sb.innerHTML = scoreboard(); renderLive(); },
   lvNext(d) { const L = ui.live; L.nextPlan = Object.assign({}, L.nextPlan || {}, { [d.g]: d.v }); renderLive(); },
   lvNextMap() { nextMap(); renderLive(); },
