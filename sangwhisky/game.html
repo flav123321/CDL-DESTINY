@@ -1,0 +1,509 @@
+<title>Sang &amp; Whisky</title>
+<meta name="claude:viewport-fit-sides" content="true">
+<style>
+/*__FONTS__*/
+:root{
+  --desk:#1c1915; --desk2:#26221c; --paper:#ece3cd; --paper2:#e2d7bd; --ink:#1d1a15; --ink2:#4c463c; --muted:#7a7163;
+  --blood:#8e1b17; --whisky:#b9822c; --whisky2:#d9a64a; --ok:#3f6b3a; --line:rgba(29,26,21,.22);
+  --head:"Playfair Display",Georgia,serif; --body:"Libre Baskerville",Georgia,serif; --type:"Special Elite","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--desk);color:var(--paper)}
+body{font:15px/1.55 var(--body);-webkit-font-smoothing:antialiased;min-height:100vh;
+  background:radial-gradient(1200px 700px at 50% -10%,#3a3126 0%,var(--desk) 60%) fixed}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--whisky2);outline-offset:2px}
+.hide{display:none!important}
+
+/* Barre du haut : le bureau */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:10px 18px;background:rgba(20,17,14,.96);border-bottom:1px solid #3b3328}
+.brand{font:900 22px/1 var(--head);letter-spacing:.01em;color:var(--paper);white-space:nowrap}
+.brand em{font-style:normal;color:var(--blood);filter:brightness(1.35)}
+.when{font:13px/1.2 var(--type);color:#cbbf9f;white-space:nowrap}
+.gauges{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.g{display:flex;align-items:baseline;gap:6px;padding:5px 9px;background:#2b261f;border:1px solid #3b3328;font:12px/1 var(--type);color:#cbbf9f;white-space:nowrap}
+.g b{font:700 15px/1 var(--body);color:var(--paper)}
+.g.bad b{color:#e0624f}.g.warn b{color:var(--whisky2)}
+.endw{padding:10px 16px;background:var(--whisky);color:#1d1a15;border:0;font:700 14px/1 var(--body);white-space:nowrap;box-shadow:0 2px 0 #7a5418}
+.endw:hover{background:var(--whisky2)}
+.endw[disabled]{opacity:.45;cursor:not-allowed}
+.nav{display:flex;gap:2px;padding:0 18px;background:#191612;border-bottom:1px solid #3b3328;overflow-x:auto}
+.nav button{background:none;border:0;padding:12px 14px;font:700 14px/1 var(--body);color:#a99d84;border-bottom:3px solid transparent;white-space:nowrap}
+.nav button[aria-current=true]{color:var(--paper);border-bottom-color:var(--blood)}
+.nav button .n{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:6px;padding:0 4px;background:var(--blood);color:#fff;font:700 11px/1 var(--body);border-radius:9px}
+.main{max-width:1180px;margin:0 auto;padding:22px 18px 90px}
+
+/* Papier */
+.paper{background:var(--paper);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.08),0 14px 30px rgba(0,0,0,.45);position:relative}
+.paper::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.018) 0 1px,transparent 1px 3px)}
+.pp{padding:18px 20px}
+h1,h2,h3{font-family:var(--head);margin:0}
+.secth{display:flex;align-items:baseline;gap:12px;margin:26px 0 10px}
+.secth h2{font:900 24px/1.1 var(--head);color:var(--paper)}
+.secth span{font:13px var(--type);color:#a99d84}
+.lab{font:12px/1.2 var(--type);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.dim{color:var(--muted)}
+.typed{font:15px/1.6 var(--type);color:var(--ink)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.g3{grid-template-columns:1fr}.g2{grid-template-columns:1fr}}
+.row{display:flex;align-items:center;gap:10px}
+.wrap{flex-wrap:wrap}
+.right{margin-left:auto}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 13.5px/1.2 var(--body)}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn.pri{background:var(--ink);color:var(--paper)}
+.btn.pri:hover{background:var(--blood);border-color:var(--blood)}
+.btn[disabled]{opacity:.35;cursor:not-allowed;background:transparent;color:var(--ink)}
+.chip{display:inline-block;padding:3px 7px;border:1px solid var(--line);font:12px/1.3 var(--type);color:var(--ink2);margin:2px 4px 2px 0}
+.chip.good{border-color:var(--ok);color:var(--ok)}.chip.bad{border-color:var(--blood);color:var(--blood)}
+.chip.mid{border-color:var(--whisky);color:#8a5c14}.chip.warn{border-color:#a1531c;color:#a1531c}
+
+/* Semaine */
+.ap{display:flex;align-items:center;gap:10px;font:15px var(--type);color:#cbbf9f}
+.ap i{display:inline-block;width:16px;height:16px;border:2px solid var(--whisky);transform:rotate(45deg)}
+.ap i.on{background:var(--whisky)}
+.mission h3{font:900 21px/1.15 var(--head)}
+.mission .where{font:12px var(--type);color:var(--blood);text-transform:uppercase;letter-spacing:.08em}
+.mission p{margin:8px 0 12px}
+.apps{display:grid;gap:6px}
+.app{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;text-align:left;padding:9px 11px;background:var(--paper2);border:1px solid var(--line);color:var(--ink)}
+.app:hover:not([disabled]){border-color:var(--ink);background:#d8cba9}
+.app b{font:700 14px/1.25 var(--body)}
+.app small{grid-column:1;font:12px var(--type);color:var(--ink2)}
+.app .chip{grid-row:1/3;grid-column:2;margin:0}
+.app[disabled]{opacity:.45;cursor:not-allowed}
+.mission.done{opacity:.55}
+.selfs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.self{text-align:left;padding:12px 14px;background:var(--paper);color:var(--ink);border:0;box-shadow:0 8px 18px rgba(0,0,0,.35)}
+.self b{display:block;font:700 15px/1.2 var(--head)}
+.self small{display:block;color:var(--ink2);margin-top:4px;font-size:13px}
+.self[disabled]{opacity:.45;cursor:not-allowed}
+.done-list .rec{border-left:3px solid var(--ink);padding:6px 0 6px 12px;margin:8px 0}
+.rec.g3{border-color:var(--ok)}.rec.g0{border-color:var(--blood)}.rec.g1{border-color:#a1531c}
+
+/* Événement */
+.event{border-top:6px double var(--ink)}
+.event h3{font:900 26px/1.1 var(--head);margin-bottom:8px}
+.event .txt{font-size:16px}
+.choices{display:grid;gap:8px;margin-top:14px}
+.choice{text-align:left;padding:11px 14px;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 14.5px/1.35 var(--body)}
+.choice:hover:not([disabled]){background:var(--ink);color:var(--paper)}
+.choice small{font:12px var(--type);color:var(--blood);margin-left:6px}
+.choice[disabled]{opacity:.4;cursor:not-allowed}
+.eres{margin-top:12px;padding:12px 14px;background:var(--paper2);border-left:3px solid var(--blood)}
+
+/* Rapport (fenêtre) */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(10,8,6,.72);display:grid;place-items:center;padding:18px}
+.report{max-width:640px;width:100%;max-height:90vh;overflow:auto}
+.report .stamp{display:inline-block;padding:4px 10px;border:3px solid;font:900 18px/1 var(--head);text-transform:uppercase;transform:rotate(-3deg);letter-spacing:.04em}
+.stamp.g3{color:var(--ok)}.stamp.g2{color:var(--ink)}.stamp.g1{color:#a1531c}.stamp.g0{color:var(--blood)}
+
+/* Journal */
+.news{padding:22px 26px 26px}
+.mast{text-align:center;border-bottom:3px double var(--ink);padding-bottom:8px}
+.mast h1{font:900 clamp(30px,6vw,54px)/1 var(--head);letter-spacing:-.01em}
+.mast .sub{display:flex;justify-content:space-between;font:12px var(--type);color:var(--ink2);border-top:1px solid var(--ink);margin-top:8px;padding-top:6px}
+.une{font:900 clamp(24px,4vw,38px)/1.08 var(--head);margin:16px 0 6px;text-align:center}
+.cols{columns:3 220px;column-gap:24px;column-rule:1px solid var(--line);margin-top:14px}
+.cols>div{break-inside:avoid;margin-bottom:14px}
+.cols h4{font:700 16.5px/1.2 var(--head);margin:0 0 4px}
+.echo{font-style:italic}
+.mine{border:2px solid var(--ink);padding:10px 12px}
+.archive{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.archive button{background:#2b261f;border:1px solid #3b3328;color:#cbbf9f;padding:5px 9px;font:12px var(--type)}
+.archive button[aria-current=true]{background:var(--paper);color:var(--ink)}
+
+/* Réseau */
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.person{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:12px}
+.person h4{font:700 16px/1.2 var(--head);margin:0}
+.person .role{font:12px var(--type);color:var(--ink2)}
+.opbar{position:relative;height:8px;background:#cfc2a2;margin:8px 0 4px}
+.opbar i{position:absolute;top:0;bottom:0;left:50%;background:var(--ink)}
+.opbar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--ink2)}
+.talks{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.talks .btn{padding:5px 8px;font-size:12.5px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filters button{background:#2b261f;border:1px solid #3b3328;color:#cbbf9f;padding:6px 10px;font:13px var(--body)}
+.filters button[aria-current=true]{background:var(--paper);color:var(--ink)}
+.portrait{width:64px;height:76px;display:block;background:#c9b998;border:1px solid var(--ink2)}
+.portrait.big{width:120px;height:142px}
+
+/* Moi */
+.bar{height:8px;background:#cfc2a2}.bar i{display:block;height:100%;background:var(--ink)}
+.branch{padding:10px 0;border-bottom:1px solid var(--line)}
+.branch:last-child{border:0}
+.branch .v{font:900 28px/1 var(--head)}
+.trait{padding:8px 0;border-bottom:1px dashed var(--line)}
+.trait:last-child{border:0}
+
+/* Carnet */
+.carnet .e{padding:10px 0;border-bottom:1px dashed var(--line)}
+.carnet .e .d{font:12px var(--type);color:var(--blood)}
+
+/* Création */
+.start{max-width:980px;margin:0 auto;padding:28px 18px 80px}
+.hero{text-align:center;padding:30px 0 22px}
+.hero h1{font:900 clamp(44px,9vw,92px)/.95 var(--head);letter-spacing:-.02em}
+.hero h1 em{font-style:italic;color:#c9302a}
+.hero p{max-width:620px;margin:14px auto 0;color:#cbbf9f;font-size:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{text-align:left;padding:12px 14px;background:var(--paper2);border:2px solid transparent;color:var(--ink)}
+.card b{display:block;font:700 16px/1.2 var(--head)}
+.card small{display:block;margin-top:4px;color:var(--ink2);font-size:13px;line-height:1.4}
+.card[aria-pressed=true]{border-color:var(--ink);background:#d8cba9}
+.inp{padding:10px 12px;border:1px solid var(--ink);background:#f6efdc;color:var(--ink);font:16px var(--body);min-width:0}
+.step{margin-top:22px}
+.step>.lab{display:block;margin-bottom:8px;color:var(--ink2);font-size:13px}
+
+.bnav{display:none}
+@media (max-width:760px){
+  .top{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .gauges{order:3;width:100%;margin:0}
+  .g{flex:1;justify-content:center;padding:5px 4px}
+  .nav{display:none}
+  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;z-index:30;background:#191612;border-top:1px solid #3b3328;padding-bottom:env(safe-area-inset-bottom,0)}
+  .bnav button{background:none;border:0;padding:10px 2px;font:700 11.5px/1.1 var(--body);color:#a99d84}
+  .bnav button[aria-current=true]{color:var(--paper);box-shadow:inset 0 3px 0 var(--blood)}
+  .main{padding:14px 10px 90px}
+  .news{padding:16px 14px}
+  .mast .sub{flex-direction:column;gap:2px;text-align:center}
+}
+@media (prefers-reduced-motion:no-preference){.report{animation:drop .22s ease-out}@keyframes drop{from{transform:translateY(8px) rotate(-.4deg);opacity:.3}to{transform:none;opacity:1}}}
+</style>
+<div id="app"></div>
+<div id="ov"></div>
+<script>
+/*__CONTENT__*/
+</script>
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+"use strict";
+const E = window.SW, C = E.C;
+const KEY = "sangwhisky-save-1";
+let S = null;
+const ui = { view: "week", net: "all", issue: 0, start: null, report: null, person: null };
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const md = s => esc(s).replace(/\*(.+?)\*/g, "<i>$1</i>");
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+
+/* ---------- Portraits dessinés (style photo de police sépia) ---------- */
+function hash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+function portrait(p, big, isMe) {
+  const h = hash(p.id || p.first + p.last), r = n => (h >>> n) % 1000 / 1000;
+  const skin = ["#c9a27e", "#b98d68", "#d6b291", "#a97f5d", "#c39573"][h % 5];
+  const hair = ["#2a2018", "#3c2c1e", "#5a4330", "#1c1612", "#6e5a44", "#8a6a3e"][(h >> 3) % 6];
+  const f = p.sex === "f", role = p.role || "";
+  const rank = isMe ? S.me.rank : 0;
+  const hat = isMe ? (rank >= 2 ? "fedora" : "cap") : f ? "none" : ["capitaine", "agent"].includes(role) ? "police" : ["boss", "underboss", "capo", "soldat", "federal"].includes(role) ? (r(5) < .8 ? "fedora" : "none") : ["associe", "ami", "recrue", "famille"].includes(role) ? (r(5) < .5 ? "cap" : "none") : ["maire", "echevin", "juge"].includes(role) ? (r(5) < .5 ? "homburg" : "none") : r(5) < .3 ? "cap" : "none";
+  const suit = ["capitaine", "agent"].includes(role) ? "#22283a" : ["boss", "underboss", "capo", "maire", "juge", "echevin", "federal"].includes(role) || (isMe && rank >= 2) ? "#1d1b1a" : "#4a4033";
+  const mus = !f && (p.age || 30) > 24 && r(9) < .45;
+  const faceW = 22 + r(11) * 5, faceH = 27 + r(13) * 4;
+  let s = `<svg class="portrait${big ? " big" : ""}" viewBox="0 0 64 76" aria-hidden="true">
+    <rect width="64" height="76" fill="#cdbd9b"/><rect width="64" height="76" fill="url(#)" opacity="0"/>
+    <path d="M6 76 C8 58 20 54 32 54 C44 54 56 58 58 76Z" fill="${suit}"/>
+    ${["capitaine", "agent"].includes(role) ? "" : `<path d="M27 55 L32 66 L37 55Z" fill="#e8e0cc"/><path d="M31 57 L33 57 L34 70 L32 72 L30 70Z" fill="${["#6d1414", "#1d2433", "#3a3a3a"][h % 3]}"/>`}
+    <rect x="27" y="44" width="10" height="12" fill="${skin}"/>
+    <ellipse cx="32" cy="36" rx="${faceW / 2}" ry="${faceH / 2}" fill="${skin}"/>`;
+  if (f) s += `<path d="M${32 - faceW / 2 - 3} 40 C${32 - faceW / 2 - 4} 18 ${32 + faceW / 2 + 4} 18 ${32 + faceW / 2 + 3} 40 L${32 + faceW / 2 - 1} 30 C30 22 26 26 ${32 - faceW / 2 + 1} 31Z" fill="${hair}"/><circle cx="${32 + faceW / 2 - 3}" cy="38" r="1.3" fill="#d8c9a0"/>`;
+  else if (hat === "none" || hat === "police") s += `<path d="M${32 - faceW / 2} 33 C${32 - faceW / 2} 18 ${32 + faceW / 2} 18 ${32 + faceW / 2} 33 C${32 + faceW / 2 - 3} 26 ${32 - faceW / 2 + 3} 26 ${32 - faceW / 2} 33Z" fill="${hair}"/>`;
+  s += `<ellipse cx="${32 - 4.5}" cy="36" rx="1.6" ry="1.1" fill="#221a12"/><ellipse cx="${32 + 4.5}" cy="36" rx="1.6" ry="1.1" fill="#221a12"/>
+    <path d="M${32 - 6.5} 32.5 L${32 - 2.5} 32" stroke="${hair}" stroke-width="1.4"/><path d="M${32 + 2.5} 32 L${32 + 6.5} 32.5" stroke="${hair}" stroke-width="1.4"/>
+    <path d="M32 37 L31 42 L33 42" stroke="#7a5a40" stroke-width=".9" fill="none"/>
+    ${mus ? `<path d="M27.5 44.2 C30 42.6 34 42.6 36.5 44.2 C34 44.8 30 44.8 27.5 44.2Z" fill="${hair}"/>` : `<path d="M29 45 C31 46 33 46 35 45" stroke="#6e4c38" stroke-width="1" fill="none"/>`}
+    ${p.traits && p.traits.includes("balafre") ? `<path d="M37 30 L40 41" stroke="#7d3a2c" stroke-width="1.2"/>` : ""}`;
+  if (hat === "fedora") s += `<path d="M14 25 C20 22 44 22 50 25 C46 27 18 27 14 25Z" fill="#191715"/><path d="M20 25 C20 12 44 12 44 25Z" fill="#23201d"/><path d="M20 22.5 L44 22.5 L44 25 L20 25Z" fill="#5a1717"/><path d="M27 14 C30 16 34 16 37 14" stroke="#191715" stroke-width="2" fill="none"/>`;
+  if (hat === "cap") s += `<path d="M18 27 C18 16 46 16 46 25 C50 26 52 28 50 29 C40 30 26 30 18 27Z" fill="#5d5243"/><path d="M20 22 C28 20 40 20 46 23" stroke="#463d31" stroke-width="1" fill="none"/>`;
+  if (hat === "police") s += `<path d="M18 22 L46 22 L44 14 L20 14Z" fill="#1d2433"/><path d="M16 23 L48 23 L46 26 L18 26Z" fill="#101520"/><circle cx="32" cy="18" r="2.4" fill="#c9a24a"/>`;
+  if (hat === "homburg") s += `<path d="M16 25 C22 23 42 23 48 25 C44 26.5 20 26.5 16 25Z" fill="#2b2a28"/><path d="M21 25 C21 14 43 14 43 25Z" fill="#333230"/>`;
+  return s + `<rect x=".5" y=".5" width="63" height="75" fill="none" stroke="#5c5244"/></svg>`;
+}
+
+/* ---------- Coquille ---------- */
+const NAV = [["week", "La semaine"], ["journal", "Le journal"], ["net", "Le réseau"], ["me", "Moi"], ["carnet", "Le carnet"], ["city", "La ville"], ["options", "Options"]];
+const BNAV = [["week", "Semaine"], ["journal", "Journal"], ["net", "Réseau"], ["me", "Moi"], ["more", "Plus"]];
+function gauge(label, v, cls, title) { return `<span class="g ${cls || ""}" title="${esc(title || label)}">${label} <b>${v}</b></span>`; }
+function shell(body) {
+  const me = S.me, pend = E.pendingEvents(S).length;
+  return `<header class="top">
+      <span class="brand">Sang <em>&amp;</em> Whisky</span>
+      <span class="when">Semaine du ${esc(E.fmtDate(S.date))}</span>
+      <div class="gauges">
+        ${gauge("$", me.money, me.money < 0 ? "bad" : "", "Ton argent")}
+        ${gauge("Respect", me.rep, "", "Ta réputation dans la rue (0 à 100)")}
+        ${gauge("Police", me.heat, me.heat >= 60 ? "bad" : me.heat >= 35 ? "warn" : "", "L'attention de la police (0 à 100)")}
+        ${gauge("Stress", me.stress, me.stress >= 75 ? "bad" : me.stress >= 50 ? "warn" : "", "À 100, tu craques")}
+        ${gauge("Santé", me.health, me.health <= 40 ? "bad" : me.health <= 65 ? "warn" : "", "À 0, c'est la fin")}
+      </div>
+      <button class="endw" data-act="endWeek" ${pend || S.over ? "disabled" : ""} title="${pend ? "Réponds d'abord aux événements" : "Passer à la semaine suivante"}">Finir la semaine</button>
+    </header>
+    <nav class="nav" aria-label="Menu">${NAV.map(([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${ui.view === v}">${l}${v === "week" && pend ? `<span class="n">${pend}</span>` : ""}</button>`).join("")}</nav>
+    <main class="main">${body}</main>
+    <nav class="bnav" aria-label="Menu">${BNAV.map(([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${ui.view === v || (v === "more" && ["carnet", "city", "options", "more"].includes(ui.view))}">${l}${v === "week" && pend ? ` (${pend})` : ""}</button>`).join("")}</nav>`;
+}
+function render() {
+  const app = $("#app");
+  if (!S) { app.innerHTML = vStart(); bindStart(); $("#ov").innerHTML = ""; return; }
+  if (S.over) { app.innerHTML = shell(vOver()); renderOv(); return; }
+  const v = ui.view;
+  const body = v === "journal" ? vJournal() : v === "net" ? vNet() : v === "me" ? vMe() : v === "carnet" ? vCarnet() : v === "city" ? vCity() : v === "options" ? vOptions() : v === "more" ? vMore() : vWeek();
+  app.innerHTML = shell(body);
+  renderOv();
+}
+function renderOv() {
+  const ov = $("#ov");
+  if (ui.report) ov.innerHTML = vReport(ui.report);
+  else if (ui.person) ov.innerHTML = vPerson(E.N(S, ui.person));
+  else ov.innerHTML = "";
+}
+function vMore() { return `<div class="secth"><h2>Plus</h2></div><div class="grid">${[["carnet", "Le carnet", "Toute ton histoire, semaine après semaine."], ["city", "La ville", "Les quartiers et les familles."], ["options", "Options", "Sauvegarde, nouvelle partie."]].map(([v, l, d]) => `<button class="self" data-act="nav" data-v="${v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
+
+/* ---------- La semaine ---------- */
+function vWeek() {
+  const w = S.w, me = S.me;
+  const pend = E.pendingEvents(S);
+  let h = `<div class="row wrap" style="margin-bottom:6px"><div class="ap">${me.jail ? "En prison · " : ""}Actions cette semaine : ${Array.from({ length: E.newWeek ? (me.jail ? 1 : me.rank >= 3 ? 3 : 2) : 2 }, (_, i) => `<i class="${i < w.ap ? "on" : ""}"></i>`).join("")}</div>
+    <span class="right lab" style="color:#a99d84">${esc(E.rankLabel(S))}${E.myFaction(S) ? ` · ${esc(E.myFaction(S).name)}` : ""}</span></div>`;
+  // Événements
+  if (w.events.length) {
+    h += `<div class="secth"><h2>Cette semaine, il se passe quelque chose</h2></div><div class="grid">`;
+    w.events.forEach((ev, i) => {
+      h += `<article class="paper pp event"><h3>${esc(ev.title)}</h3><div class="txt">${md(ev.text)}</div>
+        ${ev.answered == null ? `<div class="choices">${ev.choices.map(c => `<button class="choice" data-act="answer" data-i="${i}" data-c="${c.i}" ${c.ok ? "" : "disabled"}>${esc(c.label)}${c.why ? `<small>${esc(c.why)}</small>` : ""}</button>`).join("")}</div>`
+        : `<div class="eres"><div class="lab">Ton choix : ${esc(ev.choices[ev.answered] ? ev.choices[ev.answered].label : "")}</div><div class="typed" style="margin-top:6px">${md(ev.res || "")}</div><div style="margin-top:6px">${(ev.fx || []).map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div></div>`}
+      </article>`;
+    });
+    h += `</div>`;
+  }
+  if (me.jail) {
+    h += `<div class="secth"><h2>Derrière les barreaux</h2><span>encore ${me.jail} semaine${me.jail > 1 ? "s" : ""}</span></div><div class="selfs">${["tenir", "contacts", "avocat"].map(k => selfBtn(k)).join("")}</div>`;
+  } else {
+    // Missions
+    h += `<div class="secth"><h2>${me.rank === 0 ? "Les petits boulots de la rue" : "Le travail"}</h2><span>${me.rank === 0 ? "on te paie à la tâche" : `de la part de ${esc(E.capoOf(S) ? E.fullName(E.capoOf(S)) : "ta famille")}`}</span></div>`;
+    h += `<div class="grid g3">${w.missions.map((inst, i) => missionCard(inst, i)).join("") || '<div class="paper pp">Rien pour toi cette semaine.</div>'}</div>`;
+    // Actions personnelles
+    h += `<div class="secth"><h2>Pour toi</h2><span>s'entraîner, souffler, voir les siens</span></div><div class="selfs">${["boxe", "bookmaker", "cercle", "repos", "famille", "profil"].map(k => selfBtn(k)).join("")}</div>
+      <p class="dim" style="margin-top:10px;color:#a99d84">Pour voir quelqu'un (boire un verre, faire un cadeau, rendre un service), va dans <button class="btn" style="color:#e8dcc0;border-color:#a99d84;padding:3px 8px" data-act="nav" data-v="net">Le réseau</button>.</p>`;
+  }
+  if (w.results.length) h += `<div class="secth"><h2>Ce que tu as fait</h2></div><div class="paper pp done-list">${w.results.map((r, i) => `<div class="rec g${r.grade}"><b>${esc(r.title)}</b>${r.approach ? ` <span class="dim">· ${esc(r.approach)}</span>` : ""}<div class="typed" style="font-size:14px">${esc(r.text)}</div><button class="btn" style="margin-top:6px;padding:3px 8px;font-size:12px" data-act="showRes" data-i="${i}">Relire</button></div>`).join("")}</div>`;
+  if (!pend.length && w.ap <= 0) h += `<div class="paper pp" style="margin-top:16px;text-align:center"><p>Ta semaine est faite.</p><button class="btn pri" data-act="endWeek">Finir la semaine et lire le journal</button></div>`;
+  return h;
+}
+function missionCard(inst, i) {
+  const { m, ctx } = E.missionCtx(S, inst), w = S.w;
+  const fill = s => E.fill(s, ctx);
+  return `<article class="paper pp mission ${inst.done ? "done" : ""}">
+    <div class="where">${esc(E.districtName(inst.dist))}${inst.done ? " · fait" : ""}</div>
+    <h3>${esc(m.title)}</h3><p>${esc(fill(m.desc))}</p>
+    <div class="apps">${m.app.map((a, j) => { const p = E.chance(S, inst, a), [lb, cl] = E.chanceLabel(p); return `<button class="app" data-act="mission" data-i="${i}" data-a="${j}" ${inst.done || w.ap <= 0 || E.pendingEvents(S).length ? "disabled" : ""}><b>${esc(a.label)}</b><small>${C.BRANCHES[a.k].label} ${E.skill(S, a.k)} contre ${inst.diff}</small><span class="chip ${cl}">${lb}</span></button>`; }).join("")}</div>
+  </article>`;
+}
+function selfBtn(k) {
+  const a = E.SELF[k], ok = E.canSelf(S, k) && !E.pendingEvents(S).length;
+  const cost = k === "avocat" ? E.avocatCost(S) : a.cost;
+  return `<button class="self" data-act="self" data-k="${k}" ${ok ? "" : "disabled"}><b>${esc(a.label)}${cost ? ` · ${cost} $` : ""}</b><small>${esc(a.desc)}</small></button>`;
+}
+function vReport(r) {
+  const st = ["Catastrophe", "Raté", "Réussi", "Coup de maître"][r.grade];
+  return `<div class="ov" data-act="closeRep" data-self="1"><article class="paper pp report" role="dialog" aria-label="Rapport">
+    <div class="row"><div class="lab">${esc(r.title)}</div>${r.title && r.approach != null ? "" : ""}<span class="right stamp g${r.grade}">${st}</span></div>
+    ${r.approach ? `<div class="dim" style="margin-top:4px">${esc(r.approach)}${r.chance ? ` · tu le sentais « ${esc(r.chance)} »` : ""}</div>` : ""}
+    <p class="typed" style="margin-top:12px;font-size:16px">${esc(r.text)}</p>
+    ${r.after ? `<p class="typed" style="color:var(--blood)">${esc(r.after)}</p>` : ""}
+    <div>${(r.fx || []).map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>
+    ${S.w.notes.length ? `<div style="margin-top:8px">${S.w.notes.splice(0).map(n => `<span class="chip good">${esc(n)}</span>`).join("")}</div>` : ""}
+    <div class="row" style="margin-top:14px"><button class="btn pri right" data-act="closeRep">Continuer</button></div>
+  </article></div>`;
+}
+
+/* ---------- Journal ---------- */
+function vJournal() {
+  if (!S.journal.length) return `<div class="paper pp news"><div class="mast"><h1>Le Lakeport Herald</h1></div><p style="margin-top:14px">Le premier numéro sortira à la fin de ta première semaine.</p></div>`;
+  const i = Math.min(ui.issue, S.journal.length - 1), is = S.journal[i];
+  return `<div class="archive">${S.journal.slice(0, 16).map((x, k) => `<button data-act="issue" data-i="${k}" aria-current="${k === i}">${esc(E.fmtDate(x.date))}</button>`).join("")}</div>
+    <article class="paper news">
+      <div class="mast"><h1>Le Lakeport Herald</h1><div class="sub"><span>Édition du ${esc(E.fmtDate(is.date))}</span><span>Le quotidien honnête d'une ville qui ne l'est pas</span><span>Deux cents</span></div></div>
+      <h2 class="une">${esc(is.une.title)}</h2>
+      <div class="cols">
+        ${is.items.map(x => `<div><h4>${esc(x.title)}</h4><p class="dim" style="margin:0;font-size:13.5px">${esc(newsBody(x))}</p></div>`).join("")}
+        ${is.rumors.length ? `<div><h4>Les échos du Levee</h4>${is.rumors.map(r => `<p class="echo" style="margin:0 0 6px">${esc(r)}</p>`).join("")}</div>` : ""}
+        ${is.mine.length || is.notes.length ? `<div class="mine"><h4>Ta semaine</h4>${is.mine.map(m => `<p style="margin:0 0 4px">${["✗", "✗", "✓", "✓"][m.grade]} ${esc(m.title)}</p>`).join("")}${is.notes.map(n => `<p class="dim" style="margin:0;font-size:13px">${esc(n)}</p>`).join("")}</div>` : ""}
+      </div>
+    </article>
+    ${i === 0 ? `<div class="row" style="margin-top:16px"><button class="endw right" data-act="nav" data-v="week">Commencer la semaine${E.pendingEvents(S).length ? ` (${E.pendingEvents(S).length} événement${E.pendingEvents(S).length > 1 ? "s" : ""})` : ""}</button></div>` : ""}`;
+}
+function newsBody(x) {
+  return { raid: "Les agents ont agi sur renseignement. Le propriétaire de l'établissement reste introuvable.", kill: "La police n'a procédé à aucune arrestation. Les témoins, nombreux, n'ont « rien vu ».", arrest: "L'intéressé a été conduit au commissariat central. Son avocat dénonce un « acharnement ».", politics: "Interrogé par notre journal, le cabinet du maire n'a pas souhaité commenter.", city: "Les habitants s'interrogent, comme chaque semaine, sur l'avenir de la Prohibition.", war: "Les autorités promettent une réponse « ferme ». Les familles, elles, ne promettent rien.", promo: "Nos sources restent prudentes." }[x.cat] || "";
+}
+
+/* ---------- Réseau ---------- */
+const OPTXT = v => v >= 70 ? ["Dévoué", "good"] : v >= 40 ? ["Ami", "good"] : v >= 15 ? ["Bienveillant", "good"] : v > -15 ? ["Neutre", ""] : v > -40 ? ["Méfiant", "warn"] : v > -70 ? ["Hostile", "bad"] : ["Ennemi juré", "bad"];
+const NET_FILTERS = [["all", "Tous"], ["proches", "Proches"], ["mine", "Ta famille"], ["pegre", "Autres familles"], ["police", "Police"], ["ville", "Mairie et presse"], ["rue", "La rue"]];
+function netGroup(p) { const g = E.GROUP[p.role]; if (g === "pegre") return p.fid && p.fid === S.me.fid || p.sup === "me" ? "mine" : "pegre"; if (g === "presse") return "ville"; return g; }
+function vNet() {
+  const list = Object.values(S.npcs).filter(p => p.known && p.alive).filter(p => ui.net === "all" || netGroup(p) === ui.net).sort((a, b) => Math.abs(b.op) - Math.abs(a.op));
+  const dead = Object.values(S.npcs).filter(p => p.known && !p.alive);
+  return `<div class="secth"><h2>Le réseau</h2><span>les gens que tu connais, et ce qu'ils pensent de toi · ${S.w.ap} action${S.w.ap > 1 ? "s" : ""} restante${S.w.ap > 1 ? "s" : ""}</span></div>
+    <div class="filters">${NET_FILTERS.map(([k, l]) => `<button data-act="net" data-v="${k}" aria-current="${ui.net === k}">${l}</button>`).join("")}</div>
+    <div class="people">${list.map(personCard).join("") || '<div class="paper pp">Personne ici pour l\'instant.</div>'}</div>
+    ${dead.length && ui.net === "all" ? `<div class="secth"><h2>Au cimetière</h2></div><div class="paper pp">${dead.map(p => `<span class="chip">${esc(E.fullName(p))}${p.deadDate ? `, ${esc(E.fmtDate(p.deadDate))}` : ""}</span>`).join("")}</div>` : ""}`;
+}
+function roleLine(p) {
+  const f = p.fid && S.factions[p.fid];
+  const r = p.tag && (E.GROUP[p.role] === "proches" || p.key) ? p.tag : p.role === "recrue" ? "Ton gars" : E.ROLE_LABEL[p.role];
+  return `${esc(r)}${f && p.role !== "recrue" ? ` · ${esc(f.name)}` : ""} · ${esc(E.districtName(p.dist))}${p.jail ? " · en prison" : ""}`;
+}
+function personCard(p) {
+  const [t, c] = OPTXT(p.op), w = S.w;
+  const can = k => E.canTalk(S, p, k) && !E.pendingEvents(S).length;
+  return `<article class="paper person"><button data-act="person" data-id="${p.id}" style="padding:0;border:0;background:none" aria-label="Voir ${esc(p.first)}">${portrait(p)}</button>
+    <div><h4>${esc(E.fullName(p))}</h4><div class="role">${roleLine(p)}</div>
+      <div class="opbar"><i style="${p.op >= 0 ? `left:50%;width:${p.op / 2}%` : `left:${50 + p.op / 2}%;width:${-p.op / 2}%`};background:${p.op >= 0 ? "var(--ok)" : "var(--blood)"}"></i></div>
+      <div class="row"><span class="chip ${c}">${t} (${p.op > 0 ? "+" : ""}${p.op})</span>${w.talked[p.id] ? '<span class="chip">vu cette semaine</span>' : ""}</div>
+      <div class="talks">${Object.entries(E.TALKS).map(([k, x]) => can(k) ? `<button class="btn" data-act="talk" data-id="${p.id}" data-k="${k}" title="${esc(x.desc)}">${esc(x.label)}${k === "cadeau" ? ` (${E.giftCost(S)} $)` : k === "verre" ? " (2 $)" : ""}</button>` : "").join("")}</div>
+    </div></article>`;
+}
+function vPerson(p) {
+  if (!p) return "";
+  const [t, c] = OPTXT(p.op);
+  return `<div class="ov" data-act="closePerson" data-self="1"><article class="paper pp report" role="dialog" aria-label="${esc(p.first)}">
+    <div class="row" style="align-items:flex-start;gap:16px">${portrait(p, true)}<div><h2 style="font:900 26px/1.1 var(--head)">${esc(E.fullName(p))}</h2><div class="role dim" style="margin-top:4px">${roleLine(p)}</div><div style="margin-top:4px" class="dim">${p.age} ans</div>
+      <div style="margin-top:8px"><span class="chip ${c}">${t} envers toi (${p.op > 0 ? "+" : ""}${p.op})</span></div></div></div>
+    <div class="lab" style="margin-top:14px">Caractère</div>
+    <div>${p.met >= 1 || E.GROUP[p.role] === "proches" ? p.traits.map(k => `<span class="chip" title="${esc(C.TRAITS[k].desc)}">${esc(C.TRAITS[k].label)}</span>`).join("") : '<span class="dim">Tu ne le connais pas assez. Passe du temps avec lui.</span>'}</div>
+    <div class="lab" style="margin-top:12px">Ce qu'il vaut</div>
+    <div>${p.met >= 2 || E.GROUP[p.role] === "proches" ? Object.entries(p.sk).map(([k, v]) => `<span class="chip">${C.BRANCHES[k].label} ${v}</span>`).join("") : '<span class="dim">À découvrir en le fréquentant.</span>'}</div>
+    <div class="row" style="margin-top:16px"><button class="btn pri right" data-act="closePerson">Fermer</button></div>
+  </article></div>`;
+}
+
+/* ---------- Moi ---------- */
+function vMe() {
+  const me = S.me, f = E.myFaction(S), capo = E.capoOf(S), boss = E.bossOf(S);
+  const st = me.stats;
+  return `<div class="grid g2" style="margin-top:10px">
+    <article class="paper pp"><div class="row" style="align-items:flex-start;gap:16px">${portrait({ id: "me-" + me.first + me.last, first: me.first, last: me.last, age: me.age, traits: me.traits }, true, true)}
+      <div><h2 style="font:900 30px/1.05 var(--head)">${esc(me.first)} ${esc(me.last)}</h2><div class="dim" style="margin-top:6px">${me.age} ans · ${esc(C.ORIGINS[me.eth].long)}</div>
+      <div style="margin-top:6px"><b>${esc(E.rankLabel(S))}</b>${f ? ` ${esc(E.deName(f.name))}` : ""}</div>
+      ${capo ? `<div class="dim">Ton capo : ${esc(E.fullName(capo))}</div>` : ""}${boss && me.rank >= 1 ? `<div class="dim">Le boss : ${esc(E.fullName(boss))}</div>` : ""}</div></div>
+      <div class="lab" style="margin-top:16px">Tes branches</div>
+      ${Object.keys(C.BRANCHES).map(k => { const base = me.sk[k], eff = E.skill(S, k), need = E.xpNeed(base); return `<div class="branch"><div class="row"><span class="v">${eff}</span><div><b>${C.BRANCHES[k].label}</b><div class="dim" style="font-size:13px">${esc(C.BRANCHES[k].desc)}${eff !== base ? ` · base ${base}, traits et état ${eff - base > 0 ? "+" : ""}${eff - base}` : ""}</div></div></div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, me.xp[k] / need * 100)}%"></i></div><div class="dim" style="font-size:12px;margin-top:2px">${me.xp[k]} / ${need} xp jusqu'au niveau ${base + 1}</div></div>`; }).join("")}
+    </article>
+    <div class="grid" style="align-content:start">
+      <article class="paper pp"><div class="lab">Ton caractère</div>${me.traits.map(k => { const t = C.TRAITS[k], s = Object.entries(t.stress).map(([a, v]) => `${v > 0 ? "pèse" : "soulage"} : ${ACT_LABEL[a] || a}`); return `<div class="trait"><b>${esc(t.label)}</b> <span class="dim">· ${esc(t.desc)}</span>${Object.keys(t.mods).length ? `<div style="font-size:13px">${Object.entries(t.mods).map(([k, v]) => `${C.BRANCHES[k].label} ${v > 0 ? "+" : ""}${v}`).join(", ")}</div>` : ""}${s.length ? `<div style="font-size:13px;color:var(--blood)">${esc(s.join(" · "))}</div>` : ""}</div>`; }).join("")}</article>
+      <article class="paper pp"><div class="lab">Ton état</div>
+        <p style="margin:6px 0">Stress ${me.stress}/100 : ${me.stress >= 75 ? "tu es au bord de craquer." : me.stress >= 50 ? "tu dors mal." : "ça va."} Agir contre ton caractère te stresse, souffler et voir ta famille te soulage. À 100, tu craques.</p>
+        <p style="margin:6px 0">Police ${me.heat}/100 : ${me.heat >= 60 ? "ils te suivent partout." : me.heat >= 35 ? "ton nom circule au commissariat." : "on t'ignore encore."} Plus elle est haute, plus tu risques l'arrestation et les descentes.</p>
+        <p style="margin:6px 0">Santé ${me.health}/100. Elle revient doucement chaque semaine.</p></article>
+      <article class="paper pp"><div class="lab">Ton parcours</div>
+        <p style="margin:6px 0">${st.missions} coups, dont ${st.great} coups de maître et ${st.bad} catastrophes. ${st.arrests} arrestation${st.arrests > 1 ? "s" : ""}, ${st.wounds} blessure${st.wounds > 1 ? "s" : ""}. ${st.earned} $ gagnés en tout.</p>
+        ${me.biz.length ? `<div class="lab" style="margin-top:8px">Tes affaires</div>${me.biz.map(b => `<span class="chip">${esc(b.name)}, ${esc(E.districtName(b.dist))}</span>`).join("")}` : ""}
+        ${me.crew.length ? `<div class="lab" style="margin-top:8px">Ton équipe</div>${me.crew.map(id => E.N(S, id)).filter(p => p && p.alive).map(p => `<span class="chip">${esc(p.first)} ${esc(p.last)}</span>`).join("")}` : ""}
+        ${nextGoal()}</article>
+    </div></div>`;
+}
+const ACT_LABEL = { lachete: "reculer", risque: "prendre des risques", violence: "la violence", patience: "attendre", trahison: "trahir", generosite: "donner", avarice: "garder pour toi", soumission: "te soumettre", orgueil: "te mettre en avant", cruaute: "la cruauté", pitie: "la pitié", mensonge: "mentir", loyaute: "être loyal", prudence: "être prudent", peche: "pécher" };
+function nextGoal() {
+  const me = S.me, capo = E.capoOf(S), boss = E.bossOf(S);
+  const line = (ok, t) => `<div style="font-size:13.5px">${ok ? "✓" : "○"} ${esc(t)}</div>`;
+  let h = `<div class="lab" style="margin-top:12px">Pour monter</div>`;
+  if (me.rank === 0) h += line(me.rep >= 12, `Respect 12 (tu as ${me.rep})`) + line(false, "Qu'un capo te remarque : fais du bon travail dans la rue, ou va boire un verre avec lui");
+  else if (me.rank === 1) h += line(me.weeksInRank >= 16, `16 semaines comme associé (${me.weeksInRank})`) + line(me.rep >= 35, `Respect 35 (${me.rep})`) + line(capo && capo.op >= 40, `Ton capo à +40 (${capo ? capo.op : "-"})`) + line(Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8, "Une branche à 8");
+  else if (me.rank === 2) h += line(me.weeksInRank >= 30, `30 semaines à ce rang (${me.weeksInRank})`) + line(me.rep >= 60, `Respect 60 (${me.rep})`) + line(capo && capo.op >= 55, `Ton capo à +55 (${capo ? capo.op : "-"})`) + line(boss && boss.op >= 20, `Le boss à +20 (${boss ? boss.op : "-"})`);
+  else h += `<p style="font-size:13.5px;margin:4px 0">Tu es au sommet de l'étape 1. La suite (complots, secrets, prendre la place du boss) arrive bientôt.</p>`;
+  return h;
+}
+
+/* ---------- Carnet, ville, options, fin ---------- */
+function vCarnet() { return `<div class="secth"><h2>Le carnet</h2><span>ce que tu as vécu, écrit de ta main</span></div><article class="paper pp carnet">${S.carnet.slice(0, 120).map(e => `<div class="e"><div class="d">${esc(E.fmtDate(e.date))}</div><div class="typed">${esc(e.text)}</div></div>`).join("")}</article>`; }
+function vCity() {
+  return `<div class="secth"><h2>${esc(C.CITY)}</h2><span>huit quartiers, quatre familles, une seule loi : celle du plus fort</span></div>
+    <div class="grid g2">${Object.entries(C.DISTRICTS).map(([k, d]) => `<article class="paper pp"><div class="row"><h3 style="font:900 21px/1.1 var(--head)">${esc(d.name)}</h3>${k === S.me.home ? '<span class="chip good right">chez toi</span>' : ""}</div><p style="margin:6px 0 8px">${esc(d.desc)}</p><div>${E.DIST_FACTIONS[k].map(f => `<span class="chip" style="border-color:${S.factions[f].color};color:${S.factions[f].color}">${esc(S.factions[f].name)}</span>`).join("")}</div>${S.me.biz.filter(b => b.dist === k).map(b => `<span class="chip good">${esc(b.name)}</span>`).join("")}</article>`).join("")}</div>
+    <div class="secth"><h2>Les familles</h2></div><div class="grid g2">${Object.values(S.factions).map(f => { const b = E.N(S, f.boss); return `<article class="paper pp"><h3 style="font:900 21px/1.1 var(--head);color:${f.color}">${esc(f.name)}</h3><p style="margin:6px 0">${b.known ? `Dirigée par ${esc(E.fullName(b))}.` : "On murmure le nom du boss, mais tu ne l'as jamais vu."} ${Object.values(S.npcs).filter(p => p.fid === f.id && p.alive && !p.jail && E.GROUP[p.role] === "pegre" && p.role !== "recrue").length} hommes.</p>${S.me.fid === f.id ? '<span class="chip good">ta famille</span>' : ""}</article>`; }).join("")}</div>`;
+}
+function vOptions() {
+  return `<div class="secth"><h2>Options</h2></div><div class="grid g2">
+    <article class="paper pp"><div class="lab">Sauvegarde</div><p>La partie s'enregistre toute seule sur cet appareil après chaque action.</p>
+      <div class="row wrap"><button class="btn" data-act="export">Télécharger ma sauvegarde</button><label class="btn">Charger un fichier<input type="file" accept=".json,application/json" id="importf" hidden></label></div>
+      <p class="dim" style="font-size:13px">Pratique pour passer ta partie du PC au téléphone, ou la garder en sécurité.</p></article>
+    <article class="paper pp"><div class="lab">Nouvelle partie</div><p>Recommencer avec un nouveau personnage. La partie actuelle sera effacée (télécharge-la avant si tu veux la garder).</p><button class="btn" data-act="newGame">Nouvelle partie</button></article>
+    <article class="paper pp"><div class="lab">À propos</div><p>Sang &amp; Whisky, étape 1 « La rue ». Personnages, familles et ville sont inventés ; l'époque de la Prohibition sert de décor. Les prochaines étapes : complots et secrets, devenir boss, ta lignée.</p></article></div>`;
+}
+function vOver() { return `<article class="paper pp" style="max-width:720px;margin:20px auto;text-align:center"><div class="lab">${esc(E.fmtDate(S.over.date))}</div><h2 style="font:900 40px/1.05 var(--head);margin:10px 0">${esc(S.me.first)} ${esc(S.me.last)}</h2><p>${esc(S.over.why)}</p><p class="dim">${esc(E.rankLabel(S))}, ${S.me.age} ans, ${S.week} semaines dans la pègre de ${esc(C.CITY)}.</p><button class="btn pri" data-act="newGame">Nouvelle vie</button></article>${vCarnet()}`; }
+
+/* ---------- Création ---------- */
+function vStart() {
+  const st = ui.start || (ui.start = { first: "", last: "", origin: "ita", family: "veuve", childhood: "bagarreur", traits: [], age: 16 });
+  const has = load();
+  const card = (k, v, sel, title, desc) => `<button class="card" data-act="st" data-k="${k}" data-v="${v}" aria-pressed="${sel}"><b>${esc(title)}</b><small>${esc(desc)}</small></button>`;
+  return `<div class="start">
+    <div class="hero"><div class="lab" style="color:#a99d84">${esc(C.CITY)} · 1923 · la Prohibition dure depuis trois ans</div><h1>Sang <em>&amp;</em> Whisky</h1>
+      <p>Tu as seize ans, pas un sou, et la ville appartient aux familles. Monte, un service, une trahison et une poignée de main à la fois.</p>
+      ${has ? `<div style="margin-top:16px"><button class="endw" data-act="continue">Reprendre ma partie</button></div>` : ""}</div>
+    <article class="paper pp">
+      <h2 style="font:900 28px/1 var(--head)">Fiche d'état civil</h2>
+      <div class="step"><span class="lab">Ton nom</span><div class="row wrap"><input class="inp" id="sfirst" placeholder="Prénom" value="${esc(st.first)}" maxlength="16"><input class="inp" id="slast" placeholder="Nom" value="${esc(st.last)}" maxlength="18"><button class="btn" data-act="stRandName">Au hasard</button></div></div>
+      <div class="step"><span class="lab">Tes origines</span><div class="cards">${Object.entries(C.ORIGINS).map(([k, o]) => card("origin", k, st.origin === k, `${o.label} · ${C.DISTRICTS[o.district].name}`, o.desc)).join("")}</div></div>
+      <div class="step"><span class="lab">Ta famille</span><div class="cards">${Object.entries(C.FAMILY_SIT).map(([k, o]) => card("family", k, st.family === k, o.label, o.desc)).join("")}</div></div>
+      <div class="step"><span class="lab">Ton enfance</span><div class="cards">${Object.entries(C.CHILDHOOD).map(([k, o]) => card("childhood", k, st.childhood === k, `${o.label} · ${C.BRANCHES[o.k].label} +3`, o.desc)).join("")}</div></div>
+      <div class="step"><span class="lab">Ton caractère · deux traits (${st.traits.length} sur 2)</span><div class="row wrap" style="gap:4px">${C.START_TRAITS.map(k => { const on = st.traits.includes(k), blocked = !on && st.traits.some(t => C.TRAITS[t].opp === k); return `<button class="card" style="padding:8px 10px" data-act="stTrait" data-v="${k}" aria-pressed="${on}" ${blocked ? "disabled" : ""} title="${esc(C.TRAITS[k].desc)}"><b style="font-size:14px">${esc(C.TRAITS[k].label)}</b></button>`; }).join("")}</div>
+        <p class="dim" style="font-size:13px">${st.traits.map(k => `${C.TRAITS[k].label} : ${C.TRAITS[k].desc}`).join(" ") || "Ils changent tes chances, et ce qui te pèse sur la conscience."}</p></div>
+      <div class="step"><span class="lab">Ton âge</span><div class="row wrap">${[15, 16, 17, 18].map(a => `<button class="card" style="padding:8px 12px" data-act="st" data-k="age" data-v="${a}" aria-pressed="${st.age === a}"><b style="font-size:14px">${a} ans</b></button>`).join("")}</div></div>
+      <div class="row wrap" style="margin-top:24px"><button class="btn pri" data-act="startGame" style="font-size:16px;padding:12px 18px">Descendre dans la rue</button><button class="btn" data-act="stRandom">Tout au hasard</button>${has ? '<span class="dim" style="font-size:13px">Ta partie actuelle sera remplacée.</span>' : ""}</div>
+    </article></div>`;
+}
+function bindStart() {
+  const a = $("#sfirst"), b = $("#slast");
+  if (a) a.oninput = () => { ui.start.first = a.value; };
+  if (b) b.oninput = () => { ui.start.last = b.value; };
+}
+function randName(o) { const n = C.NAMES[o]; return { first: n.m[Math.floor(Math.random() * n.m.length)], last: n.l[Math.floor(Math.random() * n.l.length)] }; }
+
+/* ---------- Actions ---------- */
+const ACT = {
+  nav(d) { ui.view = d.v; ui.person = null; render(); window.scrollTo(0, 0); },
+  st(d) { ui.start[d.k] = d.k === "age" ? Number(d.v) : d.v; if (d.k === "origin" && ui.start.autoName) { Object.assign(ui.start, randName(d.v)); } render(); },
+  stTrait(d) { const t = ui.start.traits, i = t.indexOf(d.v); if (i >= 0) t.splice(i, 1); else { if (t.length >= 2) t.shift(); t.push(d.v); } render(); },
+  stRandName() { Object.assign(ui.start, randName(ui.start.origin)); ui.start.autoName = true; render(); },
+  stRandom() { const pk = a => a[Math.floor(Math.random() * a.length)]; const st = ui.start; st.origin = pk(Object.keys(C.ORIGINS)); st.family = pk(Object.keys(C.FAMILY_SIT)); st.childhood = pk(Object.keys(C.CHILDHOOD)); st.age = pk([15, 16, 17]); Object.assign(st, randName(st.origin)); st.autoName = true; st.traits = []; const pool = C.START_TRAITS.slice().sort(() => Math.random() - .5); for (const t of pool) { if (st.traits.length >= 2) break; if (st.traits.some(x => C.TRAITS[x].opp === t)) continue; st.traits.push(t); } render(); },
+  startGame() {
+    const st = ui.start; if (!st.first.trim()) Object.assign(st, randName(st.origin));
+    if (load() && !confirm("Commencer une nouvelle vie ? La partie en cours sera effacée.")) return;
+    S = E.newGame({ first: st.first.trim(), last: st.last.trim(), origin: st.origin, family: st.family, childhood: st.childhood, traits: st.traits, age: st.age });
+    save(); ui.view = "week"; render();
+  },
+  continue() { S = E.restore(load()); ui.view = "week"; render(); },
+  answer(d) { const r = E.answer(S, Number(d.i), Number(d.c)); save(); render(); void r; },
+  mission(d) { const r = E.doMission(S, Number(d.i), Number(d.a)); if (r) { ui.report = r; save(); render(); } },
+  self(d) { const r = E.doSelf(S, d.k); if (r) { ui.report = r; save(); render(); } },
+  talk(d) { const r = E.doTalk(S, d.id, d.k); if (r) { ui.report = r; save(); render(); } },
+  showRes(d) { ui.report = S.w.results[Number(d.i)]; renderOv(); },
+  closeRep() { ui.report = null; render(); },
+  person(d) { ui.person = d.id; renderOv(); },
+  closePerson() { ui.person = null; renderOv(); },
+  net(d) { ui.net = d.v; render(); },
+  issue(d) { ui.issue = Number(d.i); render(); },
+  endWeek() { const r = E.endWeek(S); if (!r || r.blocked) { ui.view = "week"; render(); return; } save(); ui.issue = 0; ui.view = S.over ? "week" : "journal"; render(); window.scrollTo(0, 0); },
+  newGame() { if (S && !S.over && !confirm("Effacer la partie en cours et recommencer ?")) return; try { localStorage.removeItem(KEY); } catch (e) { } S = null; ui.start = null; render(); },
+  export() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = `sang-et-whisky-${S.me.first}-${S.date}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+};
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  if (el.dataset.self && e.target !== el) return;
+  const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el.dataset); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id !== "importf" || !e.target.files[0]) return;
+  e.target.files[0].text().then(t => { const s = JSON.parse(t); if (!s || !s.me || !s.npcs) throw 0; S = E.restore(s); save(); ui.view = "week"; render(); }).catch(() => alert("Ce fichier n'est pas une sauvegarde de Sang & Whisky."));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (ui.report || ui.person)) { ui.report = null; ui.person = null; render(); } });
+const saved = load();
+if (saved && saved.me) { S = E.restore(saved); }
+render();
+</script>

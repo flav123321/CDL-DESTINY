@@ -34,3 +34,10 @@ Jeu publié avec GitHub Pages depuis la racine de `main`. Les fichiers à la rac
 - Jour par jour : `continueGame(S, null, {oneDay:true})` avance d'un jour, sans option jusqu'au prochain match. Scrims automatiques mardi et jeudi (`scrimDay`) : rodage, infos adverses (`S.intel`, 45 jours) et l'adversaire voit aussi tes réglages (`S.seenBy`, 30 jours).
 - Carrière joueur (`S.mode = "player"`, `S.me`, `S.car`) : code moteur dans `manager2/engine.js` (bloc « Carrière joueur », `newCareer`, `careerContinue`), interface dans `manager2/career-ui.js`. `S.userTeam` reste `null` : toutes les équipes sont gérées par l'IA, `followTid(S)` donne l'équipe du joueur. Moments clés en match : `momentDefs`, `detectMoment`, `resolveMoment` (2 à 4 par map). Vérifier avec `node` sur plusieurs saisons (progression, offres, réseaux) en plus de la page.
 - Mercato IA en saison : `aiMercato` (mercredi, janvier → 11 juin, hors semaines de LAN), journal dans `S.transfers`. Ne touche jamais `S.userTeam`, ses académies ni `S.me`. Fiche d'équipe `vTeamSheet` (game.html) : les écussons (`crest`) l'ouvrent partout sauf pendant un match en direct. Vérifier avec `node` sur 3 saisons : environ 8 à 12 transferts par saison.
+
+## Sang & Whisky (jeu de pègre façon Crusader Kings, Prohibition)
+
+- Code dans `sangwhisky/` : `content.js` (noms, traits, quartiers, missions, événements, brèves du journal), `engine.js` (moteur testable avec Node), `game.html` (interface), polices libres dans `sangwhisky/fonts/`. Publié dans `sang-et-whisky/` (généré par `node sangwhisky/build.mjs`, ne pas modifier à la main).
+- Personnages, familles et ville (Lakeport) inventés : aucun vrai gangster ni politicien. Pas de combat joué : les actions sont racontées (carnet, journal, rumeurs).
+- Étape 1 « La rue » : rangs 0 à 3 (gamin, associé, soldat, capo). Étapes suivantes prévues : complots et secrets, devenir boss, lignée et héritiers.
+- Sauvegarde `sangwhisky-save-1` (séparée des autres jeux). Après un changement : `node sangwhisky/build.mjs`, simuler plusieurs années avec le moteur, vérifier la page.
