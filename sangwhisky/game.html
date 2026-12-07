@@ -75,6 +75,13 @@ h1,h2,h3{font-family:var(--head);margin:0}
 .app .chip{grid-row:1/3;grid-column:2;margin:0}
 .app[disabled]{opacity:.45;cursor:not-allowed}
 .mission.done{opacity:.55}
+.secth.sub{margin:20px 0 8px}.secth.sub h3{font:700 19px/1.1 var(--head);color:var(--paper)}
+.giver{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:13.5px;color:var(--ink2)}
+.giver button{background:none;border:0;padding:0;font:700 13.5px var(--body);color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.giver .chip{margin:0}
+.steps{display:flex;gap:4px;margin:6px 0 2px}.steps i{flex:0 0 26px;height:5px;background:#cfc2a2}.steps i.on{background:var(--blood)}.steps i.now{background:var(--whisky)}
+.mission.chain{border-top:4px solid var(--blood)}
+.cost{font:12px var(--type);color:#a1531c;margin-bottom:8px}
 .selfs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .self{text-align:left;padding:12px 14px;background:var(--paper);color:var(--ink);border:0;box-shadow:0 8px 18px rgba(0,0,0,.35)}
 .self b{display:block;font:700 15px/1.2 var(--head)}
@@ -190,6 +197,7 @@ const ui = { view: "week", net: "all", issue: 0, start: null, report: null, pers
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const md = s => esc(s).replace(/\*(.+?)\*/g, "<i>$1</i>");
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
 function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
@@ -226,14 +234,14 @@ function portrait(p, big, isMe) {
 }
 
 /* ---------- Coquille ---------- */
-const NAV = [["week", "La semaine"], ["journal", "Le journal"], ["net", "Le réseau"], ["me", "Moi"], ["carnet", "Le carnet"], ["city", "La ville"], ["options", "Options"]];
-const BNAV = [["week", "Semaine"], ["journal", "Journal"], ["net", "Réseau"], ["me", "Moi"], ["more", "Plus"]];
+const NAV = [["week", "Le mois"], ["journal", "Le journal"], ["net", "Le réseau"], ["me", "Moi"], ["carnet", "Le carnet"], ["city", "La ville"], ["options", "Options"]];
+const BNAV = [["week", "Mois"], ["journal", "Journal"], ["net", "Réseau"], ["me", "Moi"], ["more", "Plus"]];
 function gauge(label, v, cls, title) { return `<span class="g ${cls || ""}" title="${esc(title || label)}">${label} <b>${v}</b></span>`; }
 function shell(body) {
   const me = S.me, pend = E.pendingEvents(S).length;
   return `<header class="top">
       <span class="brand">Sang <em>&amp;</em> Whisky</span>
-      <span class="when">Semaine du ${esc(E.fmtDate(S.date))}</span>
+      <span class="when">${esc(cap(E.fmtMonth(S.date)))}</span>
       <div class="gauges">
         ${gauge("$", me.money, me.money < 0 ? "bad" : "", "Ton argent")}
         ${gauge("Respect", me.rep, "", "Ta réputation dans la rue (0 à 100)")}
@@ -241,7 +249,7 @@ function shell(body) {
         ${gauge("Stress", me.stress, me.stress >= 75 ? "bad" : me.stress >= 50 ? "warn" : "", "À 100, tu craques")}
         ${gauge("Santé", me.health, me.health <= 40 ? "bad" : me.health <= 65 ? "warn" : "", "À 0, c'est la fin")}
       </div>
-      <button class="endw" data-act="endWeek" ${pend || S.over ? "disabled" : ""} title="${pend ? "Réponds d'abord aux événements" : "Passer à la semaine suivante"}">Finir la semaine</button>
+      <button class="endw" data-act="endWeek" ${pend || S.over ? "disabled" : ""} title="${pend ? "Réponds d'abord aux événements" : "Passer au mois suivant"}">Finir le mois</button>
     </header>
     <nav class="nav" aria-label="Menu">${NAV.map(([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${ui.view === v}">${l}${v === "week" && pend ? `<span class="n">${pend}</span>` : ""}</button>`).join("")}</nav>
     <main class="main">${body}</main>
@@ -262,17 +270,24 @@ function renderOv() {
   else if (ui.person) ov.innerHTML = vPerson(E.N(S, ui.person));
   else ov.innerHTML = "";
 }
-function vMore() { return `<div class="secth"><h2>Plus</h2></div><div class="grid">${[["carnet", "Le carnet", "Toute ton histoire, semaine après semaine."], ["city", "La ville", "Les quartiers et les familles."], ["options", "Options", "Sauvegarde, nouvelle partie."]].map(([v, l, d]) => `<button class="self" data-act="nav" data-v="${v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
+function vMore() { return `<div class="secth"><h2>Plus</h2></div><div class="grid">${[["carnet", "Le carnet", "Toute ton histoire, mois après mois."], ["city", "La ville", "Les quartiers et les familles."], ["options", "Options", "Sauvegarde, nouvelle partie."]].map(([v, l, d]) => `<button class="self" data-act="nav" data-v="${v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
 
-/* ---------- La semaine ---------- */
+/* ---------- Le mois ---------- */
+const GROUP_ORDER = ["chain", "capo", "boss", "rue", "famille", "rival", "flic", "presse", "politique", "soi"];
+function groupHead(k) {
+  const r = S.me.rank;
+  const t = k === "capo" && r === 0 ? "Les hommes des familles" : E.GIVER_LABEL[k];
+  const sub = { chain: "une étape par mois ; chaque étape réussie rend la dernière plus facile", capo: r === 0 ? "faire tes preuves auprès de ceux qui recrutent" : "il garde 30 % de ce que tu gagnes, mais c'est lui qui te fait monter", boss: "pas de part à donner, mais pas le droit à l'erreur", rue: "les gens du quartier ont aussi leurs problèmes", famille: "ceux qui comptent sur toi", rival: r === 0 ? "une autre famille te met à l'essai" : "mieux payé, mais ton capo n'aimera pas l'apprendre", flic: "la police aussi a besoin d'amis", presse: "une main lave l'autre", politique: "les élus aussi ont besoin de bras", soi: "tout est pour toi, les risques aussi" }[k];
+  return `<div class="secth sub"><h3>${esc(t)}</h3><span>${esc(sub)}</span></div>`;
+}
 function vWeek() {
   const w = S.w, me = S.me;
   const pend = E.pendingEvents(S);
-  let h = `<div class="row wrap" style="margin-bottom:6px"><div class="ap">${me.jail ? "En prison · " : ""}Actions cette semaine : ${Array.from({ length: E.newWeek ? (me.jail ? 1 : me.rank >= 3 ? 3 : 2) : 2 }, (_, i) => `<i class="${i < w.ap ? "on" : ""}"></i>`).join("")}</div>
+  let h = `<div class="row wrap" style="margin-bottom:6px"><div class="ap">${me.jail ? "En prison · " : ""}Actions ce mois-ci : ${Array.from({ length: w.apMax || E.apFor(S) }, (_, i) => `<i class="${i < w.ap ? "on" : ""}"></i>`).join("")}</div>
     <span class="right lab" style="color:#a99d84">${esc(E.rankLabel(S))}${E.myFaction(S) ? ` · ${esc(E.myFaction(S).name)}` : ""}</span></div>`;
   // Événements
   if (w.events.length) {
-    h += `<div class="secth"><h2>Cette semaine, il se passe quelque chose</h2></div><div class="grid">`;
+    h += `<div class="secth"><h2>Ce mois-ci, il se passe quelque chose</h2></div><div class="grid">`;
     w.events.forEach((ev, i) => {
       h += `<article class="paper pp event"><h3>${esc(ev.title)}</h3><div class="txt">${md(ev.text)}</div>
         ${ev.answered == null ? `<div class="choices">${ev.choices.map(c => `<button class="choice" data-act="answer" data-i="${i}" data-c="${c.i}" ${c.ok ? "" : "disabled"}>${esc(c.label)}${c.why ? `<small>${esc(c.why)}</small>` : ""}</button>`).join("")}</div>`
@@ -282,26 +297,39 @@ function vWeek() {
     h += `</div>`;
   }
   if (me.jail) {
-    h += `<div class="secth"><h2>Derrière les barreaux</h2><span>encore ${me.jail} semaine${me.jail > 1 ? "s" : ""}</span></div><div class="selfs">${["tenir", "contacts", "avocat"].map(k => selfBtn(k)).join("")}</div>`;
+    h += `<div class="secth"><h2>Derrière les barreaux</h2><span>encore ${me.jail} mois</span></div><div class="selfs">${["tenir", "contacts", "avocat"].map(k => selfBtn(k)).join("")}</div>`;
   } else {
-    // Missions
-    h += `<div class="secth"><h2>${me.rank === 0 ? "Les petits boulots de la rue" : "Le travail"}</h2><span>${me.rank === 0 ? "on te paie à la tâche" : `de la part de ${esc(E.capoOf(S) ? E.fullName(E.capoOf(S)) : "ta famille")}`}</span></div>`;
-    h += `<div class="grid g3">${w.missions.map((inst, i) => missionCard(inst, i)).join("") || '<div class="paper pp">Rien pour toi cette semaine.</div>'}</div>`;
+    // Le travail, rangé par donneur d'ordres
+    const left = w.missions.filter(x => !x.done).length;
+    h += `<div class="secth"><h2>${me.rank === 0 ? "Les petits boulots de la rue" : "Le travail"}</h2><span>${left} proposition${left > 1 ? "s" : ""} ce mois-ci · chacune ne se fait qu'une fois</span></div>`;
+    const groups = {};
+    w.missions.forEach((inst, i) => { const k = inst.chain ? "chain" : inst.from || "capo"; (groups[k] = groups[k] || []).push(i); });
+    let any = false;
+    if (groups.chain) { any = true; h += groupHead("chain") + `<div class="grid g3">${groups.chain.map(i => missionCard(w.missions[i], i)).join("")}</div>`; }
+    const rest = GROUP_ORDER.slice(1).flatMap(k => groups[k] || []);
+    if (rest.length) { any = true; h += (groups.chain ? `<div class="secth sub"><h3>Le reste du travail</h3><span>chaque carte dit qui te le demande</span></div>` : "") + `<div class="grid g3">${rest.map(i => missionCard(w.missions[i], i)).join("")}</div>`; }
+    if (!any) h += '<div class="paper pp">Rien pour toi ce mois-ci.</div>';
     // Actions personnelles
-    h += `<div class="secth"><h2>Pour toi</h2><span>s'entraîner, souffler, voir les siens</span></div><div class="selfs">${["boxe", "bookmaker", "cercle", "repos", "famille", "profil"].map(k => selfBtn(k)).join("")}</div>
+    h += `<div class="secth"><h2>Pour toi</h2><span>s'entraîner, souffler, voir les tiens</span></div><div class="selfs">${["boxe", "bookmaker", "cercle", "repos", "famille", "profil"].map(k => selfBtn(k)).join("")}</div>
       <p class="dim" style="margin-top:10px;color:#a99d84">Pour voir quelqu'un (boire un verre, faire un cadeau, rendre un service), va dans <button class="btn" style="color:#e8dcc0;border-color:#a99d84;padding:3px 8px" data-act="nav" data-v="net">Le réseau</button>.</p>`;
   }
   if (w.results.length) h += `<div class="secth"><h2>Ce que tu as fait</h2></div><div class="paper pp done-list">${w.results.map((r, i) => `<div class="rec g${r.grade}"><b>${esc(r.title)}</b>${r.approach ? ` <span class="dim">· ${esc(r.approach)}</span>` : ""}<div class="typed" style="font-size:14px">${esc(r.text)}</div><button class="btn" style="margin-top:6px;padding:3px 8px;font-size:12px" data-act="showRes" data-i="${i}">Relire</button></div>`).join("")}</div>`;
-  if (!pend.length && w.ap <= 0) h += `<div class="paper pp" style="margin-top:16px;text-align:center"><p>Ta semaine est faite.</p><button class="btn pri" data-act="endWeek">Finir la semaine et lire le journal</button></div>`;
+  if (!pend.length && w.ap <= 0) h += `<div class="paper pp" style="margin-top:16px;text-align:center"><p>Ton mois est fait.</p><button class="btn pri" data-act="endWeek">Finir le mois et lire le journal</button></div>`;
   return h;
 }
+function whoLabel(k) { return k === "capo" && S.me.rank === 0 ? "Une famille" : E.GIVER_LABEL[k]; }
+function pname(p) { return p.key && (E.GROUP[p.role] === "proches" || p.key === "oncle") && p.tag ? `${p.tag} (${p.first})` : E.fullName(p); }
 function missionCard(inst, i) {
-  const { m, ctx } = E.missionCtx(S, inst), w = S.w;
+  const { m, ctx } = E.missionCtx(S, inst);
   const fill = s => E.fill(s, ctx);
-  return `<article class="paper pp mission ${inst.done ? "done" : ""}">
-    <div class="where">${esc(E.districtName(inst.dist))}${inst.done ? " · fait" : ""}</div>
-    <h3>${esc(m.title)}</h3><p>${esc(fill(m.desc))}</p>
-    <div class="apps">${m.app.map((a, j) => { const p = E.chance(S, inst, a), [lb, cl] = E.chanceLabel(p); return `<button class="app" data-act="mission" data-i="${i}" data-a="${j}" ${inst.done || w.ap <= 0 || E.pendingEvents(S).length ? "disabled" : ""}><b>${esc(a.label)}</b><small>${C.BRANCHES[a.k].label} ${E.skill(S, a.k)} contre ${inst.diff}</small><span class="chip ${cl}">${lb}</span></button>`; }).join("")}</div>
+  const g = inst.gid && E.N(S, inst.gid), off = !E.canMission(S, inst) || E.pendingEvents(S).length;
+  const steps = inst.chain ? `<div class="steps" aria-label="Étape ${inst.step + 1} sur ${m.nsteps}">${Array.from({ length: m.nsteps }, (_, k) => `<i class="${k < inst.step ? "on" : k === inst.step ? "now" : ""}"></i>`).join("")}</div><div class="lab">${esc(fill(m.chainTitle))} · étape ${inst.step + 1} sur ${m.nsteps}</div>` : "";
+  const giver = g ? (() => { const [t, c] = OPTXT(g.op); return `<div class="giver">De la part de <button data-act="person" data-id="${g.id}">${esc(pname(g))}</button>${inst.from === "rival" && inst.giver ? `<span class="dim">· ${esc(S.factions[inst.giver].name)}</span>` : ""}<span class="chip ${c}">${t}</span></div>`; })() : "";
+  const prep = inst.chain && m.last && inst.prep ? `<div class="cost" style="color:${inst.prep > 0 ? "var(--ok)" : "var(--blood)"}">Préparation : ${inst.prep > 0 ? "le coup sera plus facile" : "les étapes ratées compliquent tout"}</div>` : "";
+  return `<article class="paper pp mission ${inst.done ? "done" : ""} ${inst.chain ? "chain" : ""}">
+    <div class="where">${inst.chain ? "" : `${esc(whoLabel(inst.from))} · `}${esc(E.districtName(inst.dist))}${inst.done ? " · fait" : ""}</div>${steps}
+    <h3>${esc(fill(m.title))}</h3>${giver}<p>${md(fill(m.desc))}</p>${m.cost ? `<div class="cost">Mise de départ : ${m.cost} $${S.me.money < m.cost ? " (tu ne l'as pas)" : ""}</div>` : ""}${prep}
+    <div class="apps">${m.app.map((a, j) => { const p = E.chance(S, inst, a), [lb, cl] = E.chanceLabel(p); return `<button class="app" data-act="mission" data-i="${i}" data-a="${j}" ${off ? "disabled" : ""}><b>${esc(a.label)}</b><small>${C.BRANCHES[a.k].label} ${E.skill(S, a.k)} contre ${inst.diff}</small><span class="chip ${cl}">${lb}</span></button>`; }).join("")}</div>
   </article>`;
 }
 function selfBtn(k) {
@@ -312,7 +340,7 @@ function selfBtn(k) {
 function vReport(r) {
   const st = ["Catastrophe", "Raté", "Réussi", "Coup de maître"][r.grade];
   return `<div class="ov" data-act="closeRep" data-self="1"><article class="paper pp report" role="dialog" aria-label="Rapport">
-    <div class="row"><div class="lab">${esc(r.title)}</div>${r.title && r.approach != null ? "" : ""}<span class="right stamp g${r.grade}">${st}</span></div>
+    <div class="row"><div class="lab">${esc(r.title)}${r.chain ? ` · étape ${r.chain.step} sur ${r.chain.of}` : ""}</div><span class="right stamp g${r.grade}">${st}</span></div>
     ${r.approach ? `<div class="dim" style="margin-top:4px">${esc(r.approach)}${r.chance ? ` · tu le sentais « ${esc(r.chance)} »` : ""}</div>` : ""}
     <p class="typed" style="margin-top:12px;font-size:16px">${esc(r.text)}</p>
     ${r.after ? `<p class="typed" style="color:var(--blood)">${esc(r.after)}</p>` : ""}
@@ -324,22 +352,22 @@ function vReport(r) {
 
 /* ---------- Journal ---------- */
 function vJournal() {
-  if (!S.journal.length) return `<div class="paper pp news"><div class="mast"><h1>Le Lakeport Herald</h1></div><p style="margin-top:14px">Le premier numéro sortira à la fin de ta première semaine.</p></div>`;
+  if (!S.journal.length) return `<div class="paper pp news"><div class="mast"><h1>Le Lakeport Herald</h1></div><p style="margin-top:14px">Le premier numéro sortira à la fin de ton premier mois.</p></div>`;
   const i = Math.min(ui.issue, S.journal.length - 1), is = S.journal[i];
-  return `<div class="archive">${S.journal.slice(0, 16).map((x, k) => `<button data-act="issue" data-i="${k}" aria-current="${k === i}">${esc(E.fmtDate(x.date))}</button>`).join("")}</div>
+  return `<div class="archive">${S.journal.slice(0, 16).map((x, k) => `<button data-act="issue" data-i="${k}" aria-current="${k === i}">${esc(E.fmtMonth(x.date))}</button>`).join("")}</div>
     <article class="paper news">
-      <div class="mast"><h1>Le Lakeport Herald</h1><div class="sub"><span>Édition du ${esc(E.fmtDate(is.date))}</span><span>Le quotidien honnête d'une ville qui ne l'est pas</span><span>Deux cents</span></div></div>
+      <div class="mast"><h1>Le Lakeport Herald</h1><div class="sub"><span>Édition de ${esc(E.fmtMonth(is.date))}</span><span>Le quotidien honnête d'une ville qui ne l'est pas</span><span>Deux cents</span></div></div>
       <h2 class="une">${esc(is.une.title)}</h2>
       <div class="cols">
         ${is.items.map(x => `<div><h4>${esc(x.title)}</h4><p class="dim" style="margin:0;font-size:13.5px">${esc(newsBody(x))}</p></div>`).join("")}
         ${is.rumors.length ? `<div><h4>Les échos du Levee</h4>${is.rumors.map(r => `<p class="echo" style="margin:0 0 6px">${esc(r)}</p>`).join("")}</div>` : ""}
-        ${is.mine.length || is.notes.length ? `<div class="mine"><h4>Ta semaine</h4>${is.mine.map(m => `<p style="margin:0 0 4px">${["✗", "✗", "✓", "✓"][m.grade]} ${esc(m.title)}</p>`).join("")}${is.notes.map(n => `<p class="dim" style="margin:0;font-size:13px">${esc(n)}</p>`).join("")}</div>` : ""}
+        ${is.mine.length || is.notes.length ? `<div class="mine"><h4>Ton mois</h4>${is.mine.map(m => `<p style="margin:0 0 4px">${["✗", "✗", "✓", "✓"][m.grade]} ${esc(m.title)}</p>`).join("")}${is.notes.map(n => `<p class="dim" style="margin:0;font-size:13px">${esc(n)}</p>`).join("")}</div>` : ""}
       </div>
     </article>
-    ${i === 0 ? `<div class="row" style="margin-top:16px"><button class="endw right" data-act="nav" data-v="week">Commencer la semaine${E.pendingEvents(S).length ? ` (${E.pendingEvents(S).length} événement${E.pendingEvents(S).length > 1 ? "s" : ""})` : ""}</button></div>` : ""}`;
+    ${i === 0 ? `<div class="row" style="margin-top:16px"><button class="endw right" data-act="nav" data-v="week">Commencer le mois${E.pendingEvents(S).length ? ` (${E.pendingEvents(S).length} événement${E.pendingEvents(S).length > 1 ? "s" : ""})` : ""}</button></div>` : ""}`;
 }
 function newsBody(x) {
-  return { raid: "Les agents ont agi sur renseignement. Le propriétaire de l'établissement reste introuvable.", kill: "La police n'a procédé à aucune arrestation. Les témoins, nombreux, n'ont « rien vu ».", arrest: "L'intéressé a été conduit au commissariat central. Son avocat dénonce un « acharnement ».", politics: "Interrogé par notre journal, le cabinet du maire n'a pas souhaité commenter.", city: "Les habitants s'interrogent, comme chaque semaine, sur l'avenir de la Prohibition.", war: "Les autorités promettent une réponse « ferme ». Les familles, elles, ne promettent rien.", promo: "Nos sources restent prudentes." }[x.cat] || "";
+  return { raid: "Les agents ont agi sur renseignement. Le propriétaire de l'établissement reste introuvable.", kill: "La police n'a procédé à aucune arrestation. Les témoins, nombreux, n'ont « rien vu ».", arrest: "L'intéressé a été conduit au commissariat central. Son avocat dénonce un « acharnement ».", politics: "Interrogé par notre journal, le cabinet du maire n'a pas souhaité commenter.", city: "Les habitants s'interrogent, comme chaque mois, sur l'avenir de la Prohibition.", war: "Les autorités promettent une réponse « ferme ». Les familles, elles, ne promettent rien.", promo: "Nos sources restent prudentes." }[x.cat] || "";
 }
 
 /* ---------- Réseau ---------- */
@@ -365,8 +393,8 @@ function personCard(p) {
   return `<article class="paper person"><button data-act="person" data-id="${p.id}" style="padding:0;border:0;background:none" aria-label="Voir ${esc(p.first)}">${portrait(p)}</button>
     <div><h4>${esc(E.fullName(p))}</h4><div class="role">${roleLine(p)}</div>
       <div class="opbar"><i style="${p.op >= 0 ? `left:50%;width:${p.op / 2}%` : `left:${50 + p.op / 2}%;width:${-p.op / 2}%`};background:${p.op >= 0 ? "var(--ok)" : "var(--blood)"}"></i></div>
-      <div class="row"><span class="chip ${c}">${t} (${p.op > 0 ? "+" : ""}${p.op})</span>${w.talked[p.id] ? '<span class="chip">vu cette semaine</span>' : ""}</div>
-      <div class="talks">${Object.entries(E.TALKS).map(([k, x]) => can(k) ? `<button class="btn" data-act="talk" data-id="${p.id}" data-k="${k}" title="${esc(x.desc)}">${esc(x.label)}${k === "cadeau" ? ` (${E.giftCost(S)} $)` : k === "verre" ? " (2 $)" : ""}</button>` : "").join("")}</div>
+      <div class="row"><span class="chip ${c}">${t} (${p.op > 0 ? "+" : ""}${p.op})</span>${w.talked[p.id] ? '<span class="chip">vu ce mois-ci</span>' : ""}</div>
+      <div class="talks">${Object.entries(E.TALKS).map(([k, x]) => can(k) ? `<button class="btn" data-act="talk" data-id="${p.id}" data-k="${k}" title="${esc(x.desc)}">${esc(x.label)}${k === "cadeau" ? ` (${E.giftCost(S)} $)` : k === "verre" ? " (3 $)" : ""}</button>` : "").join("")}</div>
     </div></article>`;
 }
 function vPerson(p) {
@@ -400,10 +428,12 @@ function vMe() {
       <article class="paper pp"><div class="lab">Ton état</div>
         <p style="margin:6px 0">Stress ${me.stress}/100 : ${me.stress >= 75 ? "tu es au bord de craquer." : me.stress >= 50 ? "tu dors mal." : "ça va."} Agir contre ton caractère te stresse, souffler et voir ta famille te soulage. À 100, tu craques.</p>
         <p style="margin:6px 0">Police ${me.heat}/100 : ${me.heat >= 60 ? "ils te suivent partout." : me.heat >= 35 ? "ton nom circule au commissariat." : "on t'ignore encore."} Plus elle est haute, plus tu risques l'arrestation et les descentes.</p>
-        <p style="margin:6px 0">Santé ${me.health}/100. Elle revient doucement chaque semaine.</p></article>
+        <p style="margin:6px 0">Santé ${me.health}/100. Elle revient doucement chaque mois.</p></article>
       <article class="paper pp"><div class="lab">Ton parcours</div>
-        <p style="margin:6px 0">${st.missions} coups, dont ${st.great} coups de maître et ${st.bad} catastrophes. ${st.arrests} arrestation${st.arrests > 1 ? "s" : ""}, ${st.wounds} blessure${st.wounds > 1 ? "s" : ""}. ${st.earned} $ gagnés en tout.</p>
+        <p style="margin:6px 0">${st.missions} coups, dont ${st.great} coups de maître et ${st.bad} catastrophes${st.coups ? `, et ${st.coups} grand${st.coups > 1 ? "s" : ""} coup${st.coups > 1 ? "s" : ""} mené${st.coups > 1 ? "s" : ""} jusqu'au bout` : ""}. ${st.arrests} arrestation${st.arrests > 1 ? "s" : ""}, ${st.wounds} blessure${st.wounds > 1 ? "s" : ""}. ${st.earned} $ gagnés en tout.</p>
         ${me.biz.length ? `<div class="lab" style="margin-top:8px">Tes affaires</div>${me.biz.map(b => `<span class="chip">${esc(b.name)}, ${esc(E.districtName(b.dist))}</span>`).join("")}` : ""}
+        ${me.side.length ? `<div class="lab" style="margin-top:8px">Tes petites affaires</div>${me.side.map(b => `<span class="chip good">${esc(b.name)} · +${b.inc} $ par mois</span>`).join("")}` : ""}
+        ${S.chains.length ? `<div class="lab" style="margin-top:8px">Tes grands coups en cours</div>${S.chains.map(c => `<span class="chip">${esc(c.title || E.chainDef(c.id).title)} · étape ${c.step + 1} sur ${E.chainDef(c.id).steps.length}</span>`).join("")}` : ""}
         ${me.crew.length ? `<div class="lab" style="margin-top:8px">Ton équipe</div>${me.crew.map(id => E.N(S, id)).filter(p => p && p.alive).map(p => `<span class="chip">${esc(p.first)} ${esc(p.last)}</span>`).join("")}` : ""}
         ${nextGoal()}</article>
     </div></div>`;
@@ -414,8 +444,8 @@ function nextGoal() {
   const line = (ok, t) => `<div style="font-size:13.5px">${ok ? "✓" : "○"} ${esc(t)}</div>`;
   let h = `<div class="lab" style="margin-top:12px">Pour monter</div>`;
   if (me.rank === 0) h += line(me.rep >= 12, `Respect 12 (tu as ${me.rep})`) + line(false, "Qu'un capo te remarque : fais du bon travail dans la rue, ou va boire un verre avec lui");
-  else if (me.rank === 1) h += line(me.weeksInRank >= 16, `16 semaines comme associé (${me.weeksInRank})`) + line(me.rep >= 35, `Respect 35 (${me.rep})`) + line(capo && capo.op >= 40, `Ton capo à +40 (${capo ? capo.op : "-"})`) + line(Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8, "Une branche à 8");
-  else if (me.rank === 2) h += line(me.weeksInRank >= 30, `30 semaines à ce rang (${me.weeksInRank})`) + line(me.rep >= 60, `Respect 60 (${me.rep})`) + line(capo && capo.op >= 55, `Ton capo à +55 (${capo ? capo.op : "-"})`) + line(boss && boss.op >= 20, `Le boss à +20 (${boss ? boss.op : "-"})`);
+  else if (me.rank === 1) h += line(me.monthsInRank >= 4, `4 mois comme associé (${me.monthsInRank})`) + line(me.rep >= 35, `Respect 35 (${me.rep})`) + line(capo && capo.op >= 40, `Ton capo à +40 (${capo ? capo.op : "-"})`) + line(Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8, "Une branche à 8");
+  else if (me.rank === 2) h += line(me.monthsInRank >= 7, `7 mois à ce rang (${me.monthsInRank})`) + line(me.rep >= 60, `Respect 60 (${me.rep})`) + line(capo && capo.op >= 55, `Ton capo à +55 (${capo ? capo.op : "-"})`) + line(boss && boss.op >= 20, `Le boss à +20 (${boss ? boss.op : "-"})`);
   else h += `<p style="font-size:13.5px;margin:4px 0">Tu es au sommet de l'étape 1. La suite (complots, secrets, prendre la place du boss) arrive bientôt.</p>`;
   return h;
 }
@@ -435,7 +465,7 @@ function vOptions() {
     <article class="paper pp"><div class="lab">Nouvelle partie</div><p>Recommencer avec un nouveau personnage. La partie actuelle sera effacée (télécharge-la avant si tu veux la garder).</p><button class="btn" data-act="newGame">Nouvelle partie</button></article>
     <article class="paper pp"><div class="lab">À propos</div><p>Sang &amp; Whisky, étape 1 « La rue ». Personnages, familles et ville sont inventés ; l'époque de la Prohibition sert de décor. Les prochaines étapes : complots et secrets, devenir boss, ta lignée.</p></article></div>`;
 }
-function vOver() { return `<article class="paper pp" style="max-width:720px;margin:20px auto;text-align:center"><div class="lab">${esc(E.fmtDate(S.over.date))}</div><h2 style="font:900 40px/1.05 var(--head);margin:10px 0">${esc(S.me.first)} ${esc(S.me.last)}</h2><p>${esc(S.over.why)}</p><p class="dim">${esc(E.rankLabel(S))}, ${S.me.age} ans, ${S.week} semaines dans la pègre de ${esc(C.CITY)}.</p><button class="btn pri" data-act="newGame">Nouvelle vie</button></article>${vCarnet()}`; }
+function vOver() { return `<article class="paper pp" style="max-width:720px;margin:20px auto;text-align:center"><div class="lab">${esc(E.fmtDate(S.over.date))}</div><h2 style="font:900 40px/1.05 var(--head);margin:10px 0">${esc(S.me.first)} ${esc(S.me.last)}</h2><p>${esc(S.over.why)}</p><p class="dim">${esc(E.rankLabel(S))}, ${S.me.age} ans, ${S.turn} mois dans la pègre de ${esc(C.CITY)}.</p><button class="btn pri" data-act="newGame">Nouvelle vie</button></article>${vCarnet()}`; }
 
 /* ---------- Création ---------- */
 function vStart() {
@@ -489,7 +519,7 @@ const ACT = {
   closePerson() { ui.person = null; renderOv(); },
   net(d) { ui.net = d.v; render(); },
   issue(d) { ui.issue = Number(d.i); render(); },
-  endWeek() { const r = E.endWeek(S); if (!r || r.blocked) { ui.view = "week"; render(); return; } save(); ui.issue = 0; ui.view = S.over ? "week" : "journal"; render(); window.scrollTo(0, 0); },
+  endWeek() { const r = E.endTurn(S); if (!r || r.blocked) { ui.view = "week"; render(); return; } save(); ui.issue = 0; ui.view = S.over ? "week" : "journal"; render(); window.scrollTo(0, 0); },
   newGame() { if (S && !S.over && !confirm("Effacer la partie en cours et recommencer ?")) return; try { localStorage.removeItem(KEY); } catch (e) { } S = null; ui.start = null; render(); },
   export() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = `sang-et-whisky-${S.me.first}-${S.date}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
 };

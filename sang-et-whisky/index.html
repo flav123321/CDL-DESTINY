@@ -93,6 +93,13 @@ h1,h2,h3{font-family:var(--head);margin:0}
 .app .chip{grid-row:1/3;grid-column:2;margin:0}
 .app[disabled]{opacity:.45;cursor:not-allowed}
 .mission.done{opacity:.55}
+.secth.sub{margin:20px 0 8px}.secth.sub h3{font:700 19px/1.1 var(--head);color:var(--paper)}
+.giver{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:13.5px;color:var(--ink2)}
+.giver button{background:none;border:0;padding:0;font:700 13.5px var(--body);color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.giver .chip{margin:0}
+.steps{display:flex;gap:4px;margin:6px 0 2px}.steps i{flex:0 0 26px;height:5px;background:#cfc2a2}.steps i.on{background:var(--blood)}.steps i.now{background:var(--whisky)}
+.mission.chain{border-top:4px solid var(--blood)}
+.cost{font:12px var(--type);color:#a1531c;margin-bottom:8px}
 .selfs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .self{text-align:left;padding:12px 14px;background:var(--paper);color:var(--ink);border:0;box-shadow:0 8px 18px rgba(0,0,0,.35)}
 .self b{display:block;font:700 15px/1.2 var(--head)}
@@ -293,119 +300,317 @@ const RANK_LABEL = ["Gamin des rues", "Associé", "Soldat", "Capo"];
    Textes : great (réussite éclatante), ok, fail, bad (catastrophe). {t} = cible, {q} = quartier, {c} = ton capo. */
 const MISSIONS = [
   // Rang 0 : la rue
-  { id: "guet", rank: [0, 0], title: "Faire le guet", desc: "Surveiller la rue devant un tripot de {q} pendant une partie de cartes. Siffler si les flics arrivent.", diff: 3, pay: [3, 6], rep: 2, heat: 1,
+  { id: "guet", rank: [0, 0], from: ["rue"], title: "Faire le guet", desc: "Surveiller la rue devant un tripot de {q} pendant une partie de cartes. Siffler si les flics arrivent.", diff: 3, pay: [3, 6], rep: 2, heat: 1,
     app: [{ k: "business", label: "Repérer les allées et venues", act: [] }, { k: "influence", label: "Faire causer les gamins du coin", act: [] }],
     text: { great: ["J'ai vu la voiture banalisée deux rues avant tout le monde. Un sifflement, et les cartes ont disparu dans les poches. Le patron du tripot m'a glissé un billet en plus.", "Rien n'a échappé à mes yeux de toute la nuit. Le gérant a demandé mon nom."],
       ok: ["Longue nuit, rien à signaler. Quelques pièces et des pieds gelés."],
       fail: ["Je me suis assoupi contre un mur. Personne n'est venu, heureusement, mais le gérant m'a vu et a craché par terre."],
       bad: ["La descente est arrivée par la ruelle de derrière. Je n'ai rien vu venir. Les flics m'ont attrapé par le col en même temps que les joueurs."] } },
-  { id: "colis", rank: [0, 1], title: "Livrer un paquet", desc: "Porter un paquet ficelé de l'autre côté de {q}, sans l'ouvrir et sans poser de questions.", diff: 4, pay: [4, 8], rep: 2, heat: 2,
+  { id: "colis", rank: [0, 1], from: ["rue", "capo"], title: "Livrer un paquet", desc: "Porter un paquet ficelé de l'autre côté de {q}, sans l'ouvrir et sans poser de questions.", diff: 4, pay: [4, 8], rep: 2, heat: 2,
     app: [{ k: "business", label: "Prendre les ruelles", act: [] }, { k: "muscle", label: "Y aller droit, l'air méchant", act: ["risque"] }],
     text: { great: ["Le paquet était lourd et tintait comme des bouteilles. Je l'ai livré en avance, sans un regard derrière moi. L'homme qui l'a reçu a hoché la tête : c'est tout ce qu'il fallait."],
       ok: ["Livré. Je n'ai jamais su ce qu'il y avait dedans, et c'est mieux comme ça."],
       fail: ["Un agent m'a suivi sur trois rues. J'ai dû faire un détour énorme et je suis arrivé en retard. On ne m'a pas remercié."],
       bad: ["Le paquet s'est ouvert quand un gamin m'a bousculé. Des billets partout sur le trottoir. Un agent a tout vu."] } },
-  { id: "affiches", rank: [0, 0], title: "Ramasser les paris", desc: "Faire la tournée des coiffeurs et des cireurs de {q} pour récupérer les paris du bookmaker {t}.", diff: 4, pay: [4, 7], rep: 2, heat: 1, target: "bookmaker",
+  { id: "affiches", rank: [0, 0], from: ["rue"], gRole: "bookmaker", title: "Ramasser les paris", desc: "Faire la tournée des coiffeurs et des cireurs de {q} pour récupérer les paris du bookmaker {g}.", diff: 4, pay: [4, 7], rep: 2, heat: 1,
     app: [{ k: "business", label: "Tenir les comptes au centime près", act: [] }, { k: "influence", label: "Mettre les clients en confiance", act: [] }],
-    text: { great: ["Pas un centime d'écart, et deux nouveaux clients en prime. {t} a compté deux fois, puis m'a regardé autrement."],
-      ok: ["Tournée faite, enveloppe remise. {t} a grogné un merci."],
-      fail: ["Il manquait trois dollars à l'arrivée. Je ne sais pas où ils sont passés. {t} non plus, et il me soupçonne."],
-      bad: ["Deux types m'ont coincé sous un porche et m'ont pris l'enveloppe. {t} dit que c'est ma dette, maintenant."] } },
-  { id: "caisses", rank: [0, 0], title: "Chaparder des caisses", desc: "Un camion de livraison stationne sans surveillance sur le marché de {q}. Les caisses du fond se revendent bien.", diff: 5, pay: [6, 12], rep: 3, heat: 3,
+    text: { great: ["Pas un centime d'écart, et deux nouveaux clients en prime. {g} a compté deux fois, puis m'a regardé autrement."],
+      ok: ["Tournée faite, enveloppe remise. {g} a grogné un merci."],
+      fail: ["Il manquait trois dollars à l'arrivée. Je ne sais pas où ils sont passés. {g} non plus, et il me soupçonne."],
+      bad: ["Deux types m'ont coincé sous un porche et m'ont pris l'enveloppe. {g} dit que c'est ma dette, maintenant."] } },
+  { id: "caisses", rank: [0, 0], from: ["soi"], title: "Chaparder des caisses", desc: "Un camion de livraison stationne sans surveillance sur le marché de {q}. Les caisses du fond se revendent bien.", diff: 5, pay: [6, 12], rep: 3, heat: 3,
     app: [{ k: "business", label: "Attendre le bon moment", act: ["patience"] }, { k: "muscle", label: "Faire vite et courir", act: ["risque"] }],
     text: { great: ["Trois caisses de savon de Marseille, revendues dans l'heure à un épicier qui ne pose pas de questions. Les gamins du quartier parlent de moi."],
       ok: ["Une caisse de conserves. Pas grand-chose, mais c'est toujours ça."],
       fail: ["Le chauffeur est revenu plus tôt. J'ai lâché la caisse et j'ai couru."],
       bad: ["Le chauffeur m'a rattrapé et m'a cogné jusqu'à ce qu'un agent arrive. Je ne sais pas lequel des deux a été le pire."] } },
-  { id: "message", rank: [0, 1], title: "Porter un message", desc: "Un homme de {f} veut qu'on dise quelque chose, de vive voix, à {t}. Rien d'écrit.", diff: 5, pay: [5, 9], rep: 3, heat: 1, target: "civil",
+  { id: "message", rank: [0, 1], from: ["capo"], title: "Porter un message", desc: "{g}, de {f}, veut qu'on dise quelque chose, de vive voix, à {t}. Rien d'écrit.", diff: 5, pay: [5, 9], rep: 3, heat: 1, target: "civil",
     app: [{ k: "influence", label: "Le dire avec les bons mots", act: [] }, { k: "muscle", label: "Le dire en le regardant dans les yeux", act: ["violence"] }],
     text: { great: ["J'ai répété le message mot pour mot. {t} a pâli, puis il a dit « compris ». Le soir même, on savait dans le quartier que le message était bien passé."],
       ok: ["Message transmis. {t} n'a rien dit, mais il a compris."],
       fail: ["{t} m'a ri au nez et m'a mis dehors. Ceux qui m'envoyaient ne vont pas aimer."],
       bad: ["{t} m'a cassé le nez avant que j'aie fini ma phrase. Il a des amis plus costauds que je pensais."] } },
   // Rang 1 : associé
-  { id: "livraison", rank: [1, 2], title: "Livrer du whisky", desc: "Une cargaison de bouteilles à livrer dans trois speakeasies de {q}, avec le camion de {c}.", diff: 7, pay: [25, 45], rep: 3, heat: 4,
+  { id: "livraison", rank: [1, 2], from: ["capo"], title: "Livrer du whisky", desc: "Une cargaison de bouteilles à livrer dans trois speakeasies de {q}, avec le camion de {c}.", diff: 7, pay: [25, 45], rep: 3, heat: 4,
     app: [{ k: "business", label: "Changer d'itinéraire à chaque arrêt", act: [] }, { k: "influence", label: "Saluer les flics du quartier au passage", act: [] }, { k: "muscle", label: "Rouler vite, ne s'arrêter pour personne", act: ["risque"] }],
     text: { great: ["Trois arrêts, trois portes qui s'ouvrent au signal. Le dernier gérant m'a offert un verre du meilleur canadien. {c} a dit à tout le monde que j'avais le sens de la route."],
       ok: ["Livraison faite. Un barman a râlé sur la qualité, je lui ai dit de voir avec {c}."],
       fail: ["Un barrage de police sur l'avenue. J'ai fait demi-tour avec la moitié de la cargaison. {c} a perdu de l'argent ce soir."],
       bad: ["Les agents de la Prohibition attendaient au deuxième arrêt. Le camion est saisi, et moi avec."] },
     news: { great: null, bad: "Saisie de whisky de contrebande à {q} : un jeune livreur arrêté" } },
-  { id: "dette", rank: [1, 2], title: "Recouvrer une dette", desc: "{t} doit de l'argent à {c} depuis trois semaines. Il faut récupérer la somme, d'une façon ou d'une autre.", diff: 8, pay: [30, 50], rep: 4, heat: 3, target: "civil",
+  { id: "dette", rank: [1, 2], from: ["capo"], title: "Recouvrer une dette", desc: "{t} doit de l'argent à {c} depuis trois semaines. Il faut récupérer la somme, d'une façon ou d'une autre.", diff: 8, pay: [30, 50], rep: 4, heat: 3, target: "civil",
     app: [{ k: "muscle", label: "Le secouer devant ses clients", act: ["violence", "cruaute"] }, { k: "influence", label: "Lui parler de sa famille, calmement", act: ["cruaute"] }, { k: "business", label: "Lui proposer un échéancier, avec intérêts", act: [] }],
     text: { great: ["{t} avait l'argent caché dans le tiroir-caisse. Il me l'a tendu en tremblant, avec les intérêts. Il ne fera plus attendre personne."],
       ok: ["J'ai récupéré la moitié et la promesse du reste. {c} s'en contentera, pour cette fois."],
       fail: ["{t} n'avait vraiment rien. Je suis reparti les mains vides, et {c} m'a regardé comme si c'était ma faute."],
       bad: ["{t} avait un revolver sous le comptoir. La balle m'a frôlé l'épaule. Les voisins ont appelé la police."] },
     news: { bad: "Coups de feu dans une boutique de {q} : le commerçant affirme avoir été « menacé par un jeune homme »" } },
-  { id: "protection", rank: [1, 2], title: "Protéger un speakeasy", desc: "Une bande rivale tourne autour d'un speakeasy de {q}. {c} veut quelqu'un sur place toute la nuit.", diff: 8, pay: [20, 35], rep: 4, heat: 2,
+  { id: "protection", rank: [1, 2], from: ["capo"], title: "Protéger un speakeasy", desc: "Une bande rivale tourne autour d'un speakeasy de {q}. {c} veut quelqu'un sur place toute la nuit.", diff: 8, pay: [20, 35], rep: 4, heat: 2,
     app: [{ k: "muscle", label: "Se montrer à la porte", act: ["violence"] }, { k: "influence", label: "Se faire des amis parmi les clients", act: [] }],
     text: { great: ["Ils sont venus vers deux heures. Je les ai attendus sur le trottoir, une batte derrière le dos. Ils sont repartis sans entrer. Le gérant veut que je revienne."],
       ok: ["Nuit tranquille, jazz et fumée. Personne n'est venu."],
       fail: ["Ils ont cassé la vitrine pendant que j'étais aux toilettes. Rien de grave, mais le message est passé."],
       bad: ["Quatre types, des matraques. Je me suis réveillé à l'hôpital. Le speakeasy a brûlé."] },
     news: { bad: "Incendie criminel dans un établissement « fermé » de {q}" } },
-  { id: "camion", rank: [1, 2], title: "Voler un camion rival", desc: "Un camion de {rf} doit passer cette nuit par {q}, chargé d'alcool. {c} le veut.", diff: 10, pay: [45, 80], rep: 6, heat: 6, rival: true,
+  { id: "camion", rank: [1, 2], from: ["capo"], title: "Voler un camion rival", desc: "Un camion de {rf} doit passer cette nuit par {q}, chargé d'alcool. {c} le veut.", diff: 10, pay: [45, 80], rep: 6, heat: 6, rival: true,
     app: [{ k: "muscle", label: "Le braquer au feu rouge", act: ["violence", "risque"] }, { k: "business", label: "Soudoyer le chauffeur avant le départ", act: ["trahison"] }, { k: "influence", label: "Se faire passer pour des agents fédéraux", act: ["mensonge"] }],
     text: { great: ["Le chauffeur a levé les mains avant même qu'on parle. Quatre cents bouteilles de rhum. {c} m'a pris dans ses bras devant tout le monde."],
       ok: ["On a eu le camion, mais le chauffeur nous a vus. {rf} saura qui c'était."],
       fail: ["Le camion a changé de route au dernier moment. Quelqu'un a parlé."],
       bad: ["Ils nous attendaient. Des coups de feu dans la nuit, et un de nos gars n'est pas rentré. Moi, je suis rentré avec du plomb dans la jambe."] },
     news: { great: "Un camion de « jus de raisin » disparaît en pleine nuit à {q}", bad: "Fusillade nocturne à {q} : un mort, la police évoque une « guerre de l'alcool »" } },
-  { id: "racket", rank: [1, 2], title: "Convaincre un commerçant", desc: "{t} a ouvert une boutique à {q} et ne paie pas encore la protection. Il faut lui expliquer.", diff: 7, pay: [20, 35], rep: 4, heat: 3, target: "civil",
+  { id: "racket", rank: [1, 2], from: ["capo"], title: "Convaincre un commerçant", desc: "{t} a ouvert une boutique à {q} et ne paie pas encore la protection. Il faut lui expliquer.", diff: 7, pay: [20, 35], rep: 4, heat: 3, target: "civil",
     app: [{ k: "muscle", label: "Casser une vitrine, en exemple", act: ["violence", "cruaute"] }, { k: "influence", label: "Lui faire comprendre qu'on le protège vraiment", act: [] }],
     text: { great: ["{t} a payé sans discuter et m'a même offert un café. Dans le quartier, on dit que je sais parler aux gens."],
       ok: ["Il a payé, mais il m'a regardé avec une haine que je n'oublierai pas."],
       fail: ["Il a dit non. Il a un cousin dans la police, paraît-il."],
       bad: ["Le cousin dans la police existait vraiment. Ils m'attendaient à la sortie."] } },
-  { id: "alambic", rank: [1, 2], title: "Déplacer un alambic", desc: "L'alambic d'une cave de {q} doit changer d'adresse avant une descente annoncée.", diff: 8, pay: [25, 40], rep: 4, heat: 3,
+  { id: "alambic", rank: [1, 2], from: ["capo"], title: "Déplacer un alambic", desc: "L'alambic d'une cave de {q} doit changer d'adresse avant une descente annoncée.", diff: 8, pay: [25, 40], rep: 4, heat: 3,
     app: [{ k: "business", label: "Le démonter pièce par pièce", act: ["patience"] }, { k: "muscle", label: "Le porter à quatre, en pleine nuit", act: ["risque"] }],
     text: { great: ["Démonté, déplacé, remonté avant l'aube. Les flics ont trouvé une cave vide et une odeur de levure. On en rit encore."],
       ok: ["Fait, mais on a abîmé le serpentin. Il faudra une semaine pour relancer la production."],
       fail: ["Trop lourd, trop lent. On a dû l'abandonner dans une cour."],
       bad: ["La cuve s'est renversée dans l'escalier. L'alcool a pris feu. J'ai encore les mains brûlées."] } },
   // Rang 2 : soldat
-  { id: "convoi", rank: [2, 3], title: "Escorter un convoi canadien", desc: "Trois camions de whisky canadien arrivent par la route du lac. {c} veut quelqu'un de sûr en tête.", diff: 12, pay: [80, 130], rep: 6, heat: 5,
+  { id: "convoi", rank: [2, 3], from: ["capo", "boss"], title: "Escorter un convoi canadien", desc: "Trois camions de whisky canadien arrivent par la route du lac. {c} veut quelqu'un de sûr en tête.", diff: 12, pay: [80, 130], rep: 6, heat: 5,
     app: [{ k: "business", label: "Changer de route au dernier moment", act: [] }, { k: "muscle", label: "Rouler armé, prêt à tout", act: ["violence", "risque"] }, { k: "influence", label: "Payer les shérifs du comté à l'avance", act: [] }],
     text: { great: ["Trois camions, zéro perte. Au dépôt, {c} a ouvert une bouteille pour moi. Le boss a demandé qui menait le convoi."],
       ok: ["Arrivés, avec un camion en retard et un pneu crevé. Pas de casse."],
       fail: ["Un camion a été arrêté par les fédéraux. Les deux autres sont passés."],
       bad: ["Embuscade sur la route du lac. Des tirs dans la nuit, des bouteilles partout. Je suis vivant, c'est déjà ça."] },
     news: { great: "Le trafic d'alcool canadien « plus florissant que jamais », selon un agent fédéral", bad: "Fusillade sur la route du lac : deux camions retrouvés criblés de balles" } },
-  { id: "temoin", rank: [2, 3], title: "Faire taire un témoin", desc: "{t} a vu quelque chose qu'il n'aurait pas dû voir, et il doit témoigner. {c} veut qu'il change d'avis.", diff: 12, pay: [60, 100], rep: 7, heat: 6, target: "civil",
+  { id: "temoin", rank: [2, 3], from: ["capo", "boss"], title: "Faire taire un témoin", desc: "{t} a vu quelque chose qu'il n'aurait pas dû voir, et il doit témoigner. {c} veut qu'il change d'avis.", diff: 12, pay: [60, 100], rep: 7, heat: 6, target: "civil",
     app: [{ k: "influence", label: "Lui offrir de l'argent pour partir", act: [] }, { k: "muscle", label: "Lui faire peur, vraiment peur", act: ["violence", "cruaute"] }, { k: "business", label: "Trouver ce qu'il cache, et s'en servir", act: ["cruaute"] }],
     text: { great: ["{t} a pris le train pour Saint-Louis le lendemain. Le procès s'est effondré faute de témoin."],
       ok: ["Il a dit au juge qu'il ne se souvenait plus très bien. Ça suffira."],
       fail: ["Il a refusé, et il a demandé la protection de la police."],
       bad: ["Il a tout raconté au procureur, y compris mon visage."] },
     news: { great: "Coup de théâtre : le témoin principal introuvable, l'affaire classée", bad: "Un témoin accuse : « Ils sont venus chez moi la nuit »" } },
-  { id: "entrepot", rank: [2, 3], title: "Frapper un entrepôt rival", desc: "{rf} stocke son alcool dans un entrepôt de {q}. {c} veut qu'il n'en reste rien.", diff: 13, pay: [70, 120], rep: 8, heat: 7, rival: true,
+  { id: "entrepot", rank: [2, 3], from: ["capo", "boss"], title: "Frapper un entrepôt rival", desc: "{rf} stocke son alcool dans un entrepôt de {q}. {c} veut qu'il n'en reste rien.", diff: 13, pay: [70, 120], rep: 8, heat: 7, rival: true,
     app: [{ k: "muscle", label: "Y entrer en force", act: ["violence", "risque"] }, { k: "business", label: "Y mettre le feu sans être vu", act: [] }, { k: "influence", label: "Acheter le gardien de nuit", act: ["trahison"] }],
     text: { great: ["Les flammes se voyaient depuis le pont. Pas un blessé, pas un témoin. {rf} vient de perdre un mois de stock."],
       ok: ["Le feu a pris, mais ils ont sauvé une partie des caisses."],
       fail: ["Le gardien a donné l'alerte. On a dû fuir sans rien faire."],
       bad: ["Ils avaient renforcé la garde. On s'est fait tirer dessus comme des lapins."] },
     news: { great: "Un entrepôt part en fumée à {q} : la police privilégie la piste criminelle", bad: "Fusillade dans un entrepôt de {q} : la guerre des gangs continue" } },
-  { id: "agent", rank: [2, 3], title: "Acheter un agent", desc: "L'agent {t} patrouille sur les routes de livraison. {c} veut qu'il devienne aveugle.", diff: 11, pay: [40, 70], rep: 5, heat: -4, target: "cop",
+  { id: "agent", rank: [2, 3], from: ["capo"], title: "Acheter un agent", desc: "L'agent {t} patrouille sur les routes de livraison. {c} veut qu'il devienne aveugle.", diff: 11, pay: [40, 70], rep: 5, heat: -4, target: "cop",
     app: [{ k: "influence", label: "Lui parler comme à un ami", act: [] }, { k: "business", label: "Lui proposer une enveloppe chaque mois", act: [] }],
     text: { great: ["{t} a pris l'enveloppe en regardant ailleurs. Désormais, il regarde toujours ailleurs."],
       ok: ["Il a accepté, mais il en veut plus. Il en voudra toujours plus."],
       fail: ["Il a refusé poliment. Un honnête homme, dans cette ville ? Inquiétant."],
       bad: ["Il a fait semblant d'accepter, et il a tout rapporté à son capitaine."] } },
   // Rang 3 : capo
-  { id: "ouverture", rank: [3, 3], title: "Ouvrir un nouveau speakeasy", desc: "Une ancienne boutique de {q} ferait un bar parfait. Il faut l'aménager, trouver un orchestre et les bonnes protections.", diff: 13, pay: [60, 100], rep: 6, heat: 4, capoIncome: 25,
+  { id: "ouverture", rank: [3, 3], from: ["soi"], title: "Ouvrir un nouveau speakeasy", desc: "Une ancienne boutique de {q} ferait un bar parfait. Il faut l'aménager, trouver un orchestre et les bonnes protections.", diff: 13, pay: [60, 100], rep: 6, heat: 4, capoIncome: 25,
     app: [{ k: "business", label: "Monter l'affaire sérieusement", act: [] }, { k: "influence", label: "Faire venir les gens chics du Gold Coast", act: [] }],
-    text: { great: ["La première soirée a refusé du monde. Un orchestre de La Nouvelle-Orléans, du gin glacé, et un échevin au bar. Mon affaire rapporte plus chaque semaine."],
+    text: { great: ["La première soirée a refusé du monde. Un orchestre de La Nouvelle-Orléans, du gin glacé, et un échevin au bar. Mon affaire rapporte plus chaque mois."],
       ok: ["Ouvert. Encore un peu vide, mais ça viendra."],
       fail: ["Les travaux ont coûté le double. On ouvrira plus tard."],
       bad: ["Descente le soir de l'ouverture. Tout est sous scellés."] } },
-  { id: "recrute", rank: [3, 3], title: "Recruter un gars", desc: "Ton équipe a besoin de sang neuf. Il faut trouver quelqu'un de sûr dans {q}.", diff: 10, pay: [0, 0], rep: 3, heat: 0, recruit: true,
+  { id: "recrute", rank: [3, 3], from: ["soi"], title: "Recruter un gars", desc: "Ton équipe a besoin de sang neuf. Il faut trouver quelqu'un de sûr dans {q}.", diff: 10, pay: [0, 0], rep: 3, heat: 0, recruit: true,
     app: [{ k: "influence", label: "Le choisir parmi les gamins qui te regardent", act: [] }, { k: "muscle", label: "Prendre le plus dur du quartier", act: [] }],
     text: { great: ["Un gamin qui me ressemble à son âge. Il m'a regardé comme je regardais mon premier capo."],
       ok: ["Un gars correct. On verra ce qu'il vaut."],
-      fail: ["Personne de sûr cette semaine."],
+      fail: ["Personne de sûr ce mois-ci."],
       bad: ["Celui que j'avais choisi parlait à la police. On l'a appris à temps."] } },
+  // ----- Rang 0 : d'autres petits boulots -----
+  { id: "cireur", rank: [0, 0], from: ["rue"], gRole: "commercant", title: "Cirer des souliers devant la banque", desc: "{g} te prête une caisse de cireur et une place devant la First Lakeport Bank. Les clients bavardent pendant qu'on fait briller leurs souliers, et {g} veut savoir ce qu'ils racontent.", diff: 4, pay: [3, 6], rep: 2, heat: 0,
+    app: [{ k: "influence", label: "Faire parler les clients", act: [] }, { k: "business", label: "Écouter sans rien dire", act: ["patience"] }],
+    text: { great: ["Un caissier m'a raconté, entre deux coups de brosse, quel jour le fourgon de la paie quitte la banque. {g} m'a payé le double."], ok: ["Des histoires de femmes, de chevaux et d'impôts. {g} a trié ce qui l'intéressait."], fail: ["Personne n'a rien dit d'intéressant. Vingt paires de souliers pour trois pièces."], bad: ["Le portier m'a chassé à coups de pied : on m'a vu traîner avec des voyous. Un agent a noté mon nom."] } },
+  { id: "cigarettes", rank: [0, 0], from: ["soi"], title: "Revendre des cigarettes", desc: "Une caisse de cigarettes « tombée » d'un cargo du port. À la sortie des usines de {q}, ça part vite, si on sait à qui vendre.", diff: 4, pay: [5, 10], rep: 2, heat: 2,
+    app: [{ k: "business", label: "Vendre au paquet, plus cher", act: [] }, { k: "influence", label: "Tout refiler à un seul acheteur", act: [] }],
+    text: { great: ["Tout vendu en deux heures, à la sortie de l'équipe du soir. Les ouvriers m'appellent déjà « le marchand »."], ok: ["Tout est parti, à moitié prix. Mieux que rien."], fail: ["Le contremaître m'a chassé. J'ai bradé le reste à un gamin."], bad: ["Le propriétaire de la caisse m'a retrouvé. Il voulait son argent, ou mes dents."] } },
+  { id: "montre", rank: [0, 0], from: ["rue"], gRole: "commercant", title: "Récupérer une montre volée", desc: "On a volé la montre en or du père de {g}. Il sait qui l'a prise : un voyou de {q} qui traîne au billard.", diff: 5, pay: [4, 8], rep: 3, heat: 1,
+    app: [{ k: "muscle", label: "Aller la reprendre", act: ["violence"] }, { k: "influence", label: "Négocier un rachat", act: [] }, { k: "business", label: "La chercher chez les prêteurs sur gages", act: ["patience"] }],
+    text: { great: ["La montre était chez un prêteur, gravure intacte. {g} a pleuré en la tenant. Tout le quartier le sait."], ok: ["Récupérée, un peu rayée. {g} m'a serré la main."], fail: ["Le voyou l'a déjà revendue. Personne ne sait à qui."], bad: ["Le voyou avait des amis au billard. Ils m'ont attendu dans la ruelle."] } },
+  { id: "glacier", rank: [0, 0], from: ["rue"], gRole: "commercant", title: "Défendre le marchand de glaces", desc: "Une bande de grands gamins rackette la charrette de {g} chaque après-midi, près du parc de {q}.", diff: 5, pay: [3, 6], rep: 3, heat: 1,
+    app: [{ k: "muscle", label: "Les attendre et cogner", act: ["violence"] }, { k: "influence", label: "Leur expliquer qui protège ce coin", act: [] }],
+    text: { great: ["Le chef de la bande est reparti avec un œil au beurre noir et sans ses copains. {g} me donne une glace chaque jour, et tout le parc l'a vu."], ok: ["Ils sont partis racketter ailleurs. {g} respire."], fail: ["Ils étaient six. J'ai reculé, et ils ont ri."], bad: ["Ils étaient six, avec des barres de fer."] } },
+  { id: "poches", rank: [0, 0], from: ["soi"], title: "Faire les poches au Levee", desc: "Le samedi soir, les clubs du Levee débordent de messieurs ivres aux portefeuilles bien remplis.", diff: 5, pay: [6, 12], rep: 1, heat: 3,
+    app: [{ k: "business", label: "Choisir la bonne cible", act: [] }, { k: "influence", label: "Bousculer, s'excuser, sourire", act: ["mensonge"] }],
+    text: { great: ["Un portefeuille de banquier, épais comme un missel. Il n'a rien senti."], ok: ["Deux portefeuilles, presque vides. Des employés, pas des banquiers."], fail: ["Il a senti ma main et il a crié. J'ai couru."], bad: ["Le monsieur ivre était un policier en civil."] } },
+  { id: "tonneaux", rank: [0, 1], from: ["rue"], gRole: "barman", title: "Descendre des tonneaux à la cave", desc: "{g} reçoit cette nuit une livraison de bière « sans alcool ». Il faut tout descendre à la cave avant le jour, sans réveiller la rue.", diff: 4, pay: [4, 8], rep: 2, heat: 2,
+    app: [{ k: "muscle", label: "Porter, porter, porter", act: [] }, { k: "business", label: "Organiser une chaîne avec les gamins du coin", act: [] }],
+    text: { great: ["Vingt tonneaux en une heure, sans un bruit. {g} m'a dit de repasser quand je voulais."], ok: ["Fait avant l'aube. J'ai le dos en compote."], fail: ["Un tonneau a dévalé l'escalier. Tout le voisinage a allumé la lumière."], bad: ["Un tonneau m'a écrasé la main, et la voisine a appelé la police."] } },
+  { id: "loyer", rank: [0, 1], from: ["famille"], title: "Le loyer de la famille", desc: "Le propriétaire menace de mettre {g} à la rue : deux mois de loyer en retard. Il passera vendredi.", diff: 5, pay: [0, 0], rep: 2, heat: 1, special: "proches",
+    app: [{ k: "influence", label: "Lui parler d'homme à homme", act: [] }, { k: "muscle", label: "Lui faire peur", act: ["violence"] }, { k: "business", label: "Trouver l'argent d'ici vendredi", act: [] }],
+    text: { great: ["Le propriétaire a effacé la dette et fait repeindre la cage d'escalier. On ne m'a pas demandé comment."], ok: ["Il accorde un mois de plus. On respire."], fail: ["Il n'a rien voulu entendre. Il va falloir vendre des meubles."], bad: ["Le propriétaire a porté plainte, et il a donné mon nom."] } },
+  { id: "tracts", rank: [0, 1], from: ["politique"], title: "Coller les affiches de l'échevin", desc: "{g} se représente. Il faut couvrir les murs de {q} de son visage, et arracher ceux de son adversaire.", diff: 4, pay: [4, 8], rep: 2, heat: 1,
+    app: [{ k: "influence", label: "Convaincre les commerçants de les afficher", act: [] }, { k: "muscle", label: "Arracher celles de l'adversaire", act: ["violence"] }],
+    text: { great: ["Son visage sur chaque mur de {q}, jusque sur la vitrine de l'église. {g} a demandé à me voir."], ok: ["Affiches collées. Il en manquait, mais c'est fait."], fail: ["Les colleurs de l'adversaire sont passés derrière moi et ont tout recouvert."], bad: ["Les colleurs de l'adversaire avaient des matraques."] } },
+  { id: "indic", rank: [0, 2], from: ["flic"], title: "Un renseignement pour un agent", desc: "L'agent {g} veut savoir qui vend du gin dans sa rue. Il paie bien, et il oublie vite les petites fautes de ceux qui l'aident.", diff: 5, pay: [5, 10], rep: 0, heat: -4, special: "indic",
+    app: [{ k: "business", label: "Donner un vendeur sans importance", act: ["trahison"] }, { k: "influence", label: "L'enfumer avec une fausse piste", act: ["mensonge"] }],
+    text: { great: ["{g} est content, et personne ne sait d'où vient le tuyau. Mon dossier au commissariat s'est allégé."], ok: ["{g} a eu un nom. Il m'a laissé partir avec un clin d'œil."], fail: ["{g} n'a pas cru un mot de mon histoire. Il me surveille."], bad: ["On m'a vu sortir du commissariat par la porte de derrière."] } },
+  { id: "tuyau", rank: [0, 1], from: ["rue"], gRole: "bookmaker", title: "Un tuyau à l'hippodrome", desc: "{g} a entendu dire qu'un cheval serait dopé dimanche. Il veut savoir lequel avant d'ajuster ses cotes.", diff: 5, pay: [5, 9], rep: 2, heat: 0,
+    app: [{ k: "influence", label: "Faire boire les palefreniers", act: [] }, { k: "business", label: "Surveiller les écuries toute la nuit", act: ["patience"] }],
+    text: { great: ["Le cheval s'appelle Bon Voisin, et le vétérinaire est dans le coup. {g} a ajusté ses cotes et m'a donné une part."], ok: ["Deux noms possibles. {g} s'en contentera."], fail: ["Les palefreniers ont bu mon argent et n'ont rien dit."], bad: ["Le gardien de l'écurie m'a pris pour un voleur de chevaux."] } },
+  { id: "autrecamp", rank: [0, 3], from: ["rival"], title: "Un boulot pour l'autre camp", desc: "{g}, de {f}, te propose de l'argent pour une livraison à {q}. Ils paient mieux, et personne n'a besoin de savoir.", diff: 6, pay: [8, 14], rep: 2, heat: 2,
+    app: [{ k: "business", label: "Livrer discrètement", act: ["trahison"] }, { k: "influence", label: "Livrer, et en profiter pour te faire connaître", act: ["trahison"] }],
+    text: { great: ["Livré, payé, et {g} me doit une faveur. Une porte s'ouvre dans l'autre camp."], ok: ["Livré, payé. Rien de plus."], fail: ["Le colis n'a jamais trouvé son destinataire. {g} n'est pas content."], bad: ["On m'a vu avec les hommes de {f}. Ça va jaser."] } },
+  { id: "presse_info", rank: [0, 3], from: ["presse"], title: "Des yeux pour la presse", desc: "{g} du *Lakeport Herald* enquête sur un échevin qui fréquente les tripots. Il faut des dates et des noms.", diff: 6, pay: [4, 10], rep: 2, heat: 1,
+    app: [{ k: "influence", label: "Faire parler les filles du vestiaire", act: [] }, { k: "business", label: "Noter qui entre et qui sort", act: ["patience"] }],
+    text: { great: ["L'article est sorti avec mes dates, au jour près. {g} m'appelle « ma meilleure source »."], ok: ["Quelques noms utiles. {g} prend des notes."], fail: ["Rien de solide pour un article."], bad: ["Le videur m'a reconnu et m'a fouillé. Il a trouvé les notes."] } },
+  // ----- Rang 1 : associé -----
+  { id: "bijoux", rank: [1, 2], from: ["capo"], title: "Écouler des bijoux", desc: "{c} a récupéré un sac de bijoux d'un cambriolage au Gold Coast. Il faut les changer en billets sans que la police remonte jusqu'à lui.", diff: 8, pay: [30, 50], rep: 3, heat: 3,
+    app: [{ k: "business", label: "Passer par un receleur de Maxwell Street", act: [] }, { k: "influence", label: "Les revendre aux filles des clubs", act: [] }],
+    text: { great: ["Le receleur a payé le prix fort sans regarder les gravures. {c} n'en revient pas."], ok: ["Vendus, mal mais vite."], fail: ["Personne ne veut y toucher : les journaux parlent du cambriolage."], bad: ["Un receleur était un indic. Les bijoux sont au commissariat, avec mon signalement."] } },
+  { id: "cargo", rank: [1, 2], from: ["capo"], title: "Décharger un cargo de nuit", desc: "Un cargo de « céréales » accoste au port. Sous le grain, deux cents caisses de whisky canadien. {c} veut tout dans les camions avant l'aube.", diff: 8, pay: [25, 45], rep: 4, heat: 4,
+    app: [{ k: "muscle", label: "Mener les dockers à la baguette", act: [] }, { k: "business", label: "Payer le contremaître pour une équipe sûre", act: [] }, { k: "influence", label: "Faire regarder ailleurs le garde du port", act: [] }],
+    text: { great: ["Deux cents caisses, deux heures, zéro casse. Le capitaine du cargo veut retravailler avec moi."], ok: ["Tout est dans les camions. Quelques caisses ont « disparu » dans les poches des dockers."], fail: ["Le jour s'est levé trop tôt. On a dû laisser la moitié dans la cale."], bad: ["La police du port est arrivée avec des projecteurs."] } },
+  { id: "boxeur", rank: [1, 2], from: ["rue", "capo"], gRole: "bookmaker", title: "Truquer un combat de boxe", desc: "Samedi, au gymnase de {q}, le favori doit tomber au quatrième round. Les paris sont déjà pris.", diff: 9, pay: [30, 55], rep: 4, heat: 2,
+    app: [{ k: "influence", label: "Lui parler de sa carrière", act: [] }, { k: "business", label: "Lui offrir une enveloppe", act: [] }, { k: "muscle", label: "Lui parler de ses mains", act: ["violence", "cruaute"] }],
+    text: { great: ["Il est tombé au quatrième, comme une pierre. Le public n'y a vu que du feu, et les paris ont rapporté une fortune."], ok: ["Il est tombé au sixième. Moins bien, mais ça passe."], fail: ["Il a gagné aux points. Il avait sa fierté."], bad: ["Il a tout raconté à la commission de boxe, mon nom compris."] } },
+  { id: "des", rank: [1, 2], from: ["capo"], title: "Tenir une table de dés", desc: "Le croupier du tripot de {q} est malade. {c} te confie la table pour tous les samedis du mois.", diff: 8, pay: [25, 40], rep: 3, heat: 2,
+    app: [{ k: "business", label: "Garder l'œil sur la banque", act: [] }, { k: "influence", label: "Mettre l'ambiance pour que ça mise", act: [] }],
+    text: { great: ["La table la plus rentable de la ville ce mois-ci. Un tricheur a tenté sa chance : je l'ai vu avant tout le monde."], ok: ["La banque a gagné, comme toujours. Un peu."], fail: ["Un joueur a gagné toute la nuit. Il trichait, et je ne l'ai pas vu."], bad: ["Une bagarre à la table, des dés pipés partout, et la police à la porte."] } },
+  { id: "machines", rank: [1, 2], from: ["capo"], title: "Placer des machines à sous", desc: "{c} a reçu six machines à sous de Chicago. Il faut convaincre des épiciers et des barbiers de {q} de les installer dans l'arrière-boutique.", diff: 8, pay: [15, 25], rep: 3, heat: 2, side: { name: "Machines à sous de {q}", inc: [30, 50] },
+    app: [{ k: "influence", label: "Leur promettre une part", act: [] }, { k: "business", label: "Choisir les bons emplacements", act: [] }, { k: "muscle", label: "Ne pas leur laisser le choix", act: ["violence"] }],
+    text: { great: ["Six machines, six boutiques, et la queue le samedi. Une part me revient chaque mois."], ok: ["Quatre machines placées. Ça rapportera un peu chaque mois."], fail: ["Les commerçants ont peur de la police. Les machines prennent la poussière."], bad: ["Un barbier a tout dénoncé. Les machines sont saisies."] } },
+  { id: "medecin", rank: [1, 2], from: ["capo"], title: "Un médecin qui ne pose pas de questions", desc: "Un gars de {c} a pris une balle cette nuit. Pas d'hôpital : il faut un médecin discret à {q}, et vite.", diff: 8, pay: [15, 25], rep: 4, heat: 2,
+    app: [{ k: "influence", label: "Réveiller le docteur Adler", act: [] }, { k: "business", label: "Payer un étudiant en médecine", act: [] }, { k: "muscle", label: "Amener un médecin de force", act: ["violence", "risque"] }],
+    text: { great: ["Recousu sur la table de la cuisine, avec du whisky en guise d'anesthésie. Il vivra, et il sait à qui il le doit."], ok: ["Il vivra. Il boitera peut-être."], fail: ["Le médecin est arrivé tard. Il s'en sortira, de justesse."], bad: ["Le médecin a prévenu la police dès qu'on est partis."] } },
+  { id: "saisie", rank: [1, 3], from: ["flic", "capo"], title: "Récupérer une cargaison saisie", desc: "Trois cents bouteilles saisies dorment dans un entrepôt de la police. La porte de derrière sera ouverte jeudi, entre deux rondes.", diff: 10, pay: [40, 70], rep: 5, heat: 3,
+    app: [{ k: "business", label: "Tout minuter à la seconde", act: [] }, { k: "muscle", label: "Charger le camion à toute vitesse", act: ["risque"] }],
+    text: { great: ["Trois cents bouteilles revenues à la maison. Le rapport de police parle de « rats »."], ok: ["La moitié récupérée avant la ronde suivante."], fail: ["La porte était fermée. Quelqu'un a eu peur."], bad: ["La ronde est passée plus tôt. On a couru sous les sifflets."] } },
+  { id: "votes", rank: [1, 3], from: ["politique"], title: "Le jour du vote", desc: "{g} doit gagner {q}. Il compte sur toi pour que le quartier vote bien, et qu'il vote souvent.", diff: 9, pay: [30, 50], rep: 4, heat: 3,
+    app: [{ k: "influence", label: "Faire le tour des familles", act: [] }, { k: "business", label: "Acheter des voix à deux dollars", act: [] }, { k: "muscle", label: "Surveiller le bureau de vote", act: ["violence"] }],
+    text: { great: ["{q} a voté pour {g} à quatre-vingt-dix pour cent, quelques morts du cimetière compris. Il a promis de s'en souvenir."], ok: ["Il a gagné, de peu. Il le sait."], fail: ["Il a perdu le quartier. Il cherche un coupable."], bad: ["Un photographe a pris l'achat de voix en flagrant délit."] } },
+  { id: "mouchard", rank: [1, 2], from: ["capo"], title: "Trouver le mouchard", desc: "Trois descentes en un mois à {q} : quelqu'un parle à la police. {c} veut un nom.", diff: 9, pay: [20, 35], rep: 5, heat: 1,
+    app: [{ k: "business", label: "Recouper qui savait quoi", act: ["patience"] }, { k: "influence", label: "Faire circuler une fausse info et voir où elle va", act: ["mensonge"] }, { k: "muscle", label: "Secouer les suspects un par un", act: ["violence", "cruaute"] }],
+    text: { great: ["Le mouchard était le cousin du barman. {c} s'est chargé de la suite ; moi, je n'ai pas voulu savoir."], ok: ["Un nom probable. {c} le fera surveiller."], fail: ["Tout le monde a l'air coupable, donc personne."], bad: ["J'ai accusé le mauvais homme. Il avait des amis, et la police a un nouveau témoin."] } },
+  { id: "dockers", rank: [1, 2], from: ["capo"], title: "Calmer les dockers", desc: "La grève du syndicat bloque le port, et le whisky de {c} pourrit dans les cales. Il faut que le travail reprenne.", diff: 9, pay: [25, 45], rep: 4, heat: 2,
+    app: [{ k: "influence", label: "Parler au délégué syndical", act: [] }, { k: "business", label: "Payer une prime aux grévistes", act: [] }, { k: "muscle", label: "Briser le piquet de grève", act: ["violence", "cruaute"] }],
+    text: { great: ["Le délégué a obtenu une augmentation, et nous un port grand ouvert. Tout le monde y gagne, surtout nous."], ok: ["Le travail a repris sur deux quais."], fail: ["Le délégué m'a ri au nez. La grève continue."], bad: ["Le piquet a tenu, et les journaux parlent de « nervis »."] } },
+  { id: "villa", rank: [1, 2], from: ["soi"], title: "Cambrioler une villa du Gold Coast", desc: "Un juge part en croisière pour un mois. Sa villa du bord du lac est vide, et son coffre est plein. Rien à partager avec personne.", diff: 10, pay: [50, 90], rep: 3, heat: 5,
+    app: [{ k: "business", label: "Étudier les rondes et le coffre", act: [] }, { k: "muscle", label: "Passer par le toit", act: ["risque"] }],
+    text: { great: ["Le coffre s'est ouvert au troisième essai. Des bons au porteur, des bijoux, et un carnet de paris très intéressant."], ok: ["Pas de coffre, mais l'argenterie s'est bien vendue."], fail: ["Un chien dont personne n'avait parlé. J'ai fui par le jardin."], bad: ["Le gardien avait un fusil de chasse, et il savait s'en servir."] } },
+  { id: "chanteuse", rank: [1, 2], from: ["rue"], gRole: "barman", title: "Protéger une chanteuse", desc: "L'ancien amant de la chanteuse vedette de {g} la menace. Il traîne devant le club tous les soirs.", diff: 8, pay: [15, 30], rep: 4, heat: 2,
+    app: [{ k: "muscle", label: "Lui faire passer l'envie", act: ["violence"] }, { k: "influence", label: "Le convaincre de quitter la ville", act: [] }],
+    text: { great: ["Il a pris le train pour Detroit. La chanteuse m'a dédié une chanson, devant tout le club."], ok: ["Il ne vient plus. Pour l'instant."], fail: ["Il a juré qu'il reviendrait."], bad: ["Il avait un couteau, et les clients ont tout vu."] } },
+  { id: "mauvais_pas", rank: [1, 3], from: ["famille"], title: "Sortir un proche d'un mauvais pas", desc: "{g} doit de l'argent à un bookmaker de {q}, plus qu'on ne peut payer. Le bookmaker a envoyé deux gars.", diff: 9, pay: [0, 0], rep: 3, heat: 2, special: "proches",
+    app: [{ k: "influence", label: "Négocier avec le bookmaker", act: [] }, { k: "business", label: "Racheter la dette au rabais", act: [] }, { k: "muscle", label: "Renvoyer les deux gars en morceaux", act: ["violence"] }],
+    text: { great: ["La dette est effacée, et le bookmaker s'est excusé. {g} me regarde autrement."], ok: ["Un arrangement : on paiera moins, et plus tard."], fail: ["Le bookmaker ne veut rien entendre."], bad: ["Les deux gars sont revenus à quatre."] } },
+  { id: "brasserie", rank: [1, 2], from: ["capo"], title: "Monter une brasserie clandestine", desc: "Une cave sous une boulangerie de {q} : assez de place pour brasser de la bière. {c} te laisse une part si ça marche.", diff: 9, pay: [10, 20], rep: 3, heat: 3, side: { name: "Bière de la boulangerie", inc: [35, 55] },
+    app: [{ k: "business", label: "Trouver un brasseur allemand au chômage", act: [] }, { k: "influence", label: "Mettre le boulanger dans le coup", act: [] }],
+    text: { great: ["La meilleure bière de {q}, et l'odeur du pain chaud couvre tout. Une part me revient chaque mois."], ok: ["Une bière correcte. Elle se vendra."], fail: ["La première cuvée est imbuvable. Tout est à refaire."], bad: ["Une cuve a explosé. Le boulanger a appelé les pompiers, et les pompiers la police."] } },
+  // ----- Rang 2 : soldat -----
+  { id: "juge", rank: [2, 3], from: ["boss"], target: "judge", title: "Approcher un juge", desc: "Le juge {t} préside les affaires d'alcool. {b} voudrait qu'il devienne plus compréhensif.", diff: 13, pay: [60, 100], rep: 6, heat: -3, special: "juge",
+    app: [{ k: "influence", label: "Le rencontrer au club de golf", act: [] }, { k: "business", label: "Racheter l'hypothèque de sa villa", act: [] }],
+    text: { great: ["Le juge a trouvé un vice de procédure dans trois dossiers de la famille. {b} m'a fait porter une caisse de champagne."], ok: ["Le juge écoute. Il ne promet rien, mais il écoute."], fail: ["Le juge a fait semblant de ne pas comprendre."], bad: ["Le juge a tout raconté au procureur. Il veut être réélu."] } },
+  { id: "caisse_tripot", rank: [2, 3], from: ["boss"], title: "Les comptes du tripot", desc: "Il manque de l'argent dans la caisse du tripot de {q}, chaque mois un peu plus. {b} veut savoir qui vole.", diff: 12, pay: [50, 80], rep: 5, heat: 1,
+    app: [{ k: "business", label: "Éplucher les registres", act: ["patience"] }, { k: "influence", label: "Faire parler les croupiers", act: [] }, { k: "muscle", label: "Interroger le gérant à l'ancienne", act: ["violence", "cruaute"] }],
+    text: { great: ["Le gérant tenait un deuxième registre sous le plancher. {b} a récupéré son argent, et je n'ai pas demandé ce que le gérant est devenu."], ok: ["Un croupier volait un peu. On l'a remplacé."], fail: ["Les registres sont propres. Trop propres."], bad: ["J'ai accusé le neveu du boss. Il était innocent."] } },
+  { id: "horsbord", rank: [2, 3], from: ["capo"], title: "La traversée du lac", desc: "Un hors-bord, une nuit sans lune, et quarante caisses de whisky à ramener de la rive canadienne jusqu'à une crique près de {q}.", diff: 12, pay: [70, 110], rep: 6, heat: 4,
+    app: [{ k: "muscle", label: "Pousser le moteur à fond", act: ["risque"] }, { k: "business", label: "Suivre la route des pêcheurs", act: [] }, { k: "influence", label: "Payer les garde-côtes à l'avance", act: [] }],
+    text: { great: ["Quarante caisses, pas une goutte perdue, et la vedette des garde-côtes partie dans la mauvaise direction."], ok: ["Arrivé trempé jusqu'aux os, avec trente caisses."], fail: ["Le projecteur des garde-côtes. On a jeté les caisses par-dessus bord."], bad: ["Le moteur a lâché au milieu du lac. Les garde-côtes nous ont repêchés."] } },
+  { id: "treve", rank: [2, 3], from: ["boss"], rival: true, title: "Négocier une trêve", desc: "La guerre avec {rf} coûte trop cher à tout le monde. {b} t'envoie parlementer, seul et sans arme, dans un restaurant neutre de Downtown.", diff: 12, pay: [40, 70], rep: 7, heat: -2, special: "treve",
+    app: [{ k: "influence", label: "Comprendre ce qu'ils veulent vraiment", act: [] }, { k: "business", label: "Proposer un partage des quartiers", act: [] }],
+    text: { great: ["Une poignée de main au-dessus des spaghettis. La trêve tiendra, et ton nom circule avec respect chez {rf}."], ok: ["Une trêve fragile. Tout le monde garde la main près de son arme."], fail: ["Ils ont écouté, puis ils ont refusé."], bad: ["Ils avaient prévu autre chose qu'une discussion. Tu es sorti par la cuisine."] } },
+  { id: "hotel", rank: [2, 3], from: ["capo"], title: "Le grand hôtel", desc: "Le Lakeshore Grand, à Downtown, sert de l'alcool à ses clients chics sans rien payer à personne. {c} veut sa part.", diff: 12, pay: [50, 90], rep: 6, heat: 3,
+    app: [{ k: "influence", label: "Négocier avec le directeur", act: [] }, { k: "muscle", label: "Lui expliquer que les accidents arrivent", act: ["violence"] }, { k: "business", label: "Devenir son fournisseur", act: [] }],
+    text: { great: ["Le directeur paie, et il achète désormais tout son alcool chez nous. {c} s'est commandé un costume neuf."], ok: ["Il paie, mais il traîne des pieds."], fail: ["Le directeur a des amis à la mairie. Il ne paiera pas."], bad: ["Le directeur a appelé le capitaine de police, son beau-frère."] } },
+  { id: "evasion", rank: [2, 3], from: ["boss"], title: "Faire évader un gars", desc: "Un homme de la famille va être transféré à la prison d'État. Il en sait trop. {b} le veut dehors avant le transfert.", diff: 14, pay: [70, 120], rep: 8, heat: 6,
+    app: [{ k: "business", label: "Acheter le chauffeur du fourgon", act: [] }, { k: "influence", label: "Faire perdre son dossier", act: [] }, { k: "muscle", label: "Arrêter le fourgon sur la route", act: ["violence", "risque"] }],
+    text: { great: ["Le fourgon est arrivé vide. Le gars est déjà au Canada, et il a juré fidélité éternelle à la famille."], ok: ["Il est dehors, mais la police le cherche partout."], fail: ["Le transfert a été avancé d'un jour. Trop tard."], bad: ["Les gardiens étaient prévenus. Des coups de feu sur la route du comté."] } },
+  { id: "reporter", rank: [2, 3], from: ["boss"], target: "journalist", title: "Le journaliste trop curieux", desc: "{t} prépare une série d'articles sur la famille. {b} veut que la série ne sorte jamais.", diff: 12, pay: [40, 70], rep: 5, heat: 2,
+    app: [{ k: "influence", label: "Lui offrir une meilleure histoire", act: ["trahison"] }, { k: "business", label: "Acheter le directeur du journal", act: [] }, { k: "muscle", label: "Lui faire peur", act: ["violence", "cruaute"] }],
+    text: { great: ["La série ne sortira pas. À la place, un grand article sur la corruption… chez {rf}."], ok: ["La série sortira, édulcorée, sans les noms."], fail: ["{t} a tout gardé. La série sort lundi."], bad: ["{t} a raconté nos menaces en première page."] } },
+  { id: "usure", rank: [2, 3], from: ["soi"], title: "Prêter à la petite semaine", desc: "À {q}, les ouvriers manquent toujours d'argent avant la paie. Tu pourrais leur prêter, avec intérêts. Il faut une mise de départ.", diff: 11, pay: [20, 40], rep: 3, heat: 2, cost: 80, side: { name: "Prêts à {q}", inc: [40, 70] },
+    app: [{ k: "business", label: "Prêter peu, souvent, à des gens solides", act: [] }, { k: "muscle", label: "Prêter à tout le monde, et faire payer", act: ["cruaute"] }],
+    text: { great: ["Mes clients remboursent à l'heure, et ils en redemandent. Ça rapporte chaque mois."], ok: ["Quelques mauvais payeurs, mais ça tourne."], fail: ["La moitié n'a pas remboursé. J'ai perdu ma mise."], bad: ["Un ouvrier ruiné s'est plaint au syndicat, et le syndicat à la police."] } },
+  { id: "fausse_piste", rank: [2, 3], from: ["capo", "boss"], rival: true, title: "Une fausse piste pour les fédéraux", desc: "L'agent fédéral Sloane prépare une descente. Il faut lui faire croire que l'alcool est ailleurs, chez {rf} par exemple.", diff: 12, pay: [40, 60], rep: 5, heat: -6,
+    app: [{ k: "influence", label: "Faire passer l'info par un indic", act: ["mensonge"] }, { k: "business", label: "Laisser traîner un faux registre", act: ["mensonge"] }],
+    text: { great: ["Sloane a fait sa descente… chez {rf}. Les journaux parlent d'un grand coup des fédéraux."], ok: ["Sloane hésite. Il a reporté sa descente."], fail: ["Sloane n'a pas mordu."], bad: ["Sloane a compris qu'on le manipulait. Mon nom est dans son carnet noir."] } },
+  { id: "speakeasy_rival", rank: [2, 3], from: ["capo"], rival: true, title: "Prendre un speakeasy rival", desc: "{rf} tient un bar clandestin à {q}, juste à la frontière. {c} veut que le gérant change de fournisseur, et de patron.", diff: 12, pay: [50, 90], rep: 7, heat: 5,
+    app: [{ k: "influence", label: "Retourner le gérant", act: ["trahison"] }, { k: "muscle", label: "Vider la salle un samedi soir", act: ["violence", "risque"] }, { k: "business", label: "Couper ses livraisons", act: [] }],
+    text: { great: ["Le gérant a changé de camp avec les clés et le carnet de clients. {rf} l'a appris par les journaux."], ok: ["Le bar est à nous, mais il a perdu ses clients."], fail: ["Le gérant est resté fidèle, et il a prévenu ses patrons."], bad: ["{rf} attendait dans la salle. Tables renversées, coups de feu, et la police à la sortie."] } },
+  { id: "mariage", rank: [2, 3], from: ["famille", "boss"], title: "Un mariage dans la famille", desc: "Un mariage, trois cents invités, des gens importants et quelques ennemis. Il faut que tout se passe bien, et que l'alcool coule.", diff: 10, pay: [10, 30], rep: 5, heat: 1, special: "proches",
+    app: [{ k: "influence", label: "Placer les invités avec tact", act: [] }, { k: "business", label: "Trouver le meilleur champagne de la ville", act: [] }, { k: "muscle", label: "Garder les portes", act: [] }],
+    text: { great: ["On parlera de ce mariage pendant dix ans. Un échevin m'a serré la main deux fois."], ok: ["Un beau mariage. Une seule bagarre, vite étouffée."], fail: ["Deux familles brouillées à la même table. Ambiance glaciale."], bad: ["Une descente de police pendant la pièce montée."] } },
+  // ----- Rang 3 : capo -----
+  { id: "tournee", rank: [3, 3], from: ["soi"], title: "La tournée des commerçants", desc: "Chaque commerçant de {q} paie pour sa tranquillité. Ce mois-ci, tu passes toi-même : on n'oublie pas un visage.", diff: 12, pay: [80, 130], rep: 4, heat: 3,
+    app: [{ k: "influence", label: "Écouter leurs problèmes et en régler un ou deux", act: [] }, { k: "muscle", label: "Rappeler les retardataires à l'ordre", act: ["violence"] }],
+    text: { great: ["Ils ont payé, et le boucher m'a offert un rôti. Un quartier qui paie en souriant ne te dénoncera pas."], ok: ["Tout le monde a payé, sauf deux."], fail: ["Les affaires vont mal, disent-ils. La moitié n'a rien."], bad: ["Un commerçant a craqué et a tout raconté à un journaliste."] } },
+  { id: "campagne", rank: [3, 3], from: ["politique"], title: "Financer une campagne", desc: "{g} veut devenir maire un jour. Il lui faut de l'argent, beaucoup. En échange, il se souviendra de toi.", diff: 13, pay: [0, 0], rep: 6, heat: -5, cost: 150, special: "campagne",
+    app: [{ k: "influence", label: "Lui présenter tes amis", act: [] }, { k: "business", label: "Passer par une association de bienfaisance", act: [] }],
+    text: { great: ["{g} m'a appelé « un ami de la ville » dans un discours. Les flics regardent désormais ailleurs."], ok: ["Il a pris l'argent. Il saura s'en souvenir, j'espère."], fail: ["Il a perdu sa primaire. L'argent est parti en fumée."], bad: ["Un journaliste a trouvé le chèque."] } },
+  { id: "coin_rival", rank: [3, 3], from: ["boss"], rival: true, title: "Prendre un coin à l'ennemi", desc: "Trois rues de {q} sont tenues par {rf}. {b} les veut, et il veut que ce soit toi.", diff: 14, pay: [60, 100], rep: 8, heat: 6, capoIncome: 30,
+    app: [{ k: "influence", label: "Retourner les commerçants un par un", act: [] }, { k: "business", label: "Vendre moins cher qu'eux", act: [] }, { k: "muscle", label: "Les chasser", act: ["violence", "risque"] }],
+    text: { great: ["Les trois rues sont à toi, et un bar avec. {rf} a reculé sans tirer."], ok: ["Deux rues sur trois. Ça se défend."], fail: ["Les commerçants ont peur de {rf}. Rien n'a bougé."], bad: ["{rf} a répondu en mettant le feu à ta réserve."] } },
+  { id: "former", rank: [3, 3], from: ["soi"], title: "Former tes gars", desc: "Tes garçons sont jeunes et nerveux. Un mois pour leur apprendre à se taire, à compter, et à ne jamais sortir une arme pour rien.", diff: 10, pay: [0, 0], rep: 3, heat: 0, special: "former",
+    app: [{ k: "muscle", label: "Leur apprendre à encaisser", act: [] }, { k: "business", label: "Leur apprendre à compter", act: [] }, { k: "influence", label: "Leur apprendre à parler", act: [] }],
+    text: { great: ["Ils me regardent comme je regardais mon premier capo. Ils me suivraient n'importe où."], ok: ["Ils ont appris deux ou trois choses."], fail: ["Ils s'ennuient. Ils veulent de l'action."], bad: ["Un de mes gars a sorti une arme dans un bar pour faire le malin."] } },
+  { id: "garage", rank: [3, 3], from: ["soi"], title: "Une façade honnête", desc: "Un garage à vendre à {q}. Avec une vraie comptabilité, l'argent du whisky aurait l'air d'avoir réparé des voitures.", diff: 12, pay: [0, 0], rep: 3, heat: -8, cost: 120, side: { name: "Garage de {q}", inc: [25, 40] },
+    app: [{ k: "business", label: "Tenir deux comptabilités parfaites", act: [] }, { k: "influence", label: "Prendre un honnête homme comme prête-nom", act: ["mensonge"] }],
+    text: { great: ["Le garage répare vraiment des voitures, et il blanchit vraiment de l'argent. Le fisc n'y voit que de l'huile de moteur."], ok: ["La façade tient. Pour l'instant."], fail: ["Les comptes ne tombent pas juste. Il faudra recommencer."], bad: ["Un inspecteur du fisc s'intéresse à mon garage."] } },
 ];
+
+/* ---------- Les grands coups : missions en plusieurs étapes ----------
+   Une étape par mois. Chaque étape réussie rend la dernière plus facile (préparation).
+   Une catastrophe peut tout faire capoter. Si tu laisses passer deux mois sans avancer, l'occasion est perdue. */
+const CHAINS = [
+  { id: "premier_coup", rank: [0, 0], from: ["soi"], title: "Le premier gros coup", desc: "Le bureau du marché couvert de {q} garde la recette du week-end dans un vieux coffre. Un coup en trois temps, pour enfin compter.", reward: { pay: [40, 70], rep: 8 },
+    steps: [
+      { title: "Repérer les lieux", desc: "Les horaires du gardien, la serrure, les fenêtres.", diff: 4, heat: 0, app: [{ k: "business", label: "Observer pendant des jours", act: ["patience"] }, { k: "influence", label: "Faire causer le gardien", act: [] }],
+        text: { great: ["Le gardien boit à minuit, et la fenêtre du bureau ferme mal. Tout est noté."], ok: ["J'ai les horaires. Pas tout, mais l'essentiel."], fail: ["Le gardien m'a vu traîner. Il faudra être prudent."], bad: ["Le gardien m'a reconnu et a prévenu le patron."] } },
+      { title: "Trouver un receleur", desc: "Il faudra changer l'argent marqué et vendre ce qui n'est pas de l'argent.", diff: 5, heat: 1, app: [{ k: "influence", label: "Demander aux grands du quartier", act: [] }, { k: "business", label: "Aller voir un prêteur de Maxwell Street", act: [] }],
+        text: { great: ["Un vieux prêteur prendra tout, sans questions, à bon prix."], ok: ["Un receleur, un peu gourmand. Ça ira."], fail: ["Personne ne veut traiter avec un gamin."], bad: ["Le receleur que j'ai approché parle à la police."] } },
+      { title: "La nuit du coup", desc: "Tout se joue en une heure.", diff: 7, heat: 4, app: [{ k: "business", label: "Suivre le plan à la lettre", act: [] }, { k: "muscle", label: "Forcer le coffre", act: ["risque"] }, { k: "influence", label: "Faire boire le gardien", act: [] }],
+        text: { great: ["Le coffre s'est ouvert comme une huître. Le lundi, le marché ne parlait que de ça, et personne ne pensait à moi."], ok: ["Le coffre était à moitié vide, mais c'est mon premier vrai coup."], fail: ["Le coffre a résisté. On est repartis bredouilles."], bad: ["Le gardien ne buvait pas ce soir-là."] } }] },
+  { id: "paie", rank: [1, 2], from: ["capo"], title: "La paie de l'usine", desc: "Chaque fin de mois, un fourgon apporte la paie des ouvriers de l'usine de wagons de {q}. {c} veut ce fourgon, sans blessé et sans témoin.", reward: { pay: [150, 240], rep: 10 },
+    steps: [
+      { title: "Repérer le fourgon", desc: "L'itinéraire, les gardes, les horaires.", diff: 8, heat: 0, app: [{ k: "business", label: "Le suivre trois fins de mois de suite", act: ["patience"] }, { k: "influence", label: "Séduire la secrétaire de la paie", act: ["mensonge"] }],
+        text: { great: ["Le fourgon passe par la rue des Tanneurs, à 10 h 40, avec deux gardes qui fument. Tout est noté."], ok: ["L'itinéraire, mais pas les horaires exacts."], fail: ["Le fourgon change de route chaque mois. Il faudra improviser."], bad: ["Un garde a remarqué la voiture qui le suivait."] } },
+      { title: "Réunir l'équipe et la voiture", desc: "Un chauffeur, deux gars sûrs, une voiture rapide.", diff: 9, heat: 2, app: [{ k: "influence", label: "Choisir des gars qui se taisent", act: [] }, { k: "business", label: "Acheter une Packard volée", act: [] }, { k: "muscle", label: "Prendre les plus durs", act: [] }],
+        text: { great: ["Le meilleur chauffeur de la ville et deux gars qui ne parlent qu'à leur mère."], ok: ["Une équipe correcte, une voiture qui tient la route."], fail: ["Le chauffeur boit. On fera avec."], bad: ["Un des gars a parlé du coup dans un bar."] } },
+      { title: "Le jour J", desc: "Le fourgon arrive. Quatre minutes, pas une de plus.", diff: 12, heat: 6, app: [{ k: "business", label: "Bloquer la rue avec un faux accident", act: [] }, { k: "muscle", label: "Braquer les gardes", act: ["violence", "risque"] }, { k: "influence", label: "Acheter un des gardes", act: ["trahison"] }],
+        text: { great: ["Quatre minutes, pas un coup de feu, et les sacoches dans le coffre. Le *Herald* parle d'un « travail de professionnels »."], ok: ["On a eu une sacoche sur deux. Pas de blessé."], fail: ["Les gardes ont été plus rapides. On a fui les mains vides."], bad: ["Les gardes ont tiré. La voiture est criblée, et la police a un signalement."] } }],
+    news: { great: "Le fourgon de la paie braqué en plein jour à {q}", bad: "Braquage manqué à {q} : la police recherche une Packard criblée de balles" } },
+  { id: "distillerie", rank: [1, 2], from: ["capo"], title: "Une distillerie à toi", desc: "{c} veut plus de gin qu'il n'en trouve. Si tu montes une distillerie à {q}, une part de chaque bouteille sera pour toi.", reward: { pay: [30, 50], rep: 6, side: { name: "Distillerie de {q}", inc: [70, 110] } },
+    steps: [
+      { title: "Trouver le local", desc: "Une cave ou un hangar, loin des curieux, avec de l'eau et une bonne aération.", diff: 7, heat: 0, app: [{ k: "business", label: "Louer un entrepôt sous un faux nom", act: ["mensonge"] }, { k: "influence", label: "Convaincre un fermier de la périphérie", act: [] }],
+        text: { great: ["Une ancienne laiterie, au bout d'un chemin de terre. Personne n'y vient jamais."], ok: ["Une cave humide. Ça fera l'affaire."], fail: ["Le local est trop près d'une école. Il faudra être discret."], bad: ["Le propriétaire a des doutes et pose des questions."] } },
+      { title: "Le matériel", desc: "Un alambic en cuivre, des cuves, du sucre par sacs entiers.", diff: 8, heat: 2, app: [{ k: "business", label: "Acheter pièce par pièce chez dix fournisseurs", act: ["patience"] }, { k: "muscle", label: "« Emprunter » l'alambic d'un concurrent", act: ["risque"] }],
+        text: { great: ["Un alambic neuf, du cuivre rouge, et cinquante sacs de sucre sans que personne ne s'étonne."], ok: ["Du matériel d'occasion, mais solide."], fail: ["Il manque des pièces. On bricolera."], bad: ["Un épicier a signalé l'achat de tout ce sucre."] } },
+      { title: "La première cuvée", desc: "Il faut un gin qu'on puisse boire sans devenir aveugle.", diff: 10, heat: 3, app: [{ k: "business", label: "Engager un vieux distillateur", act: [] }, { k: "influence", label: "Faire goûter aux barmen du Levee", act: [] }],
+        text: { great: ["Un gin aux baies de genièvre que les barmen s'arrachent. La distillerie tourne, et je touche ma part chaque mois."], ok: ["Un gin buvable. Il se vendra."], fail: ["La cuvée a tourné. Tout est à refaire."], bad: ["La fumée a attiré les fédéraux."] } }] },
+  { id: "hippodrome", rank: [1, 3], from: ["rue"], gRole: "bookmaker", title: "Le grand prix truqué", desc: "Le Grand Prix de Lakeport, dans un mois. {g} connaît un jockey criblé de dettes. Si le favori perd, il y a une fortune à faire.", reward: { pay: [120, 200], rep: 7 },
+    steps: [
+      { title: "Approcher le jockey", desc: "Il doit retenir son cheval sans que les commissaires s'en aperçoivent.", diff: 8, heat: 0, app: [{ k: "influence", label: "Racheter ses dettes", act: [] }, { k: "muscle", label: "Lui rappeler qu'il a deux jambes", act: ["violence", "cruaute"] }],
+        text: { great: ["Le jockey retiendra le favori dans le dernier virage. Il me l'a juré sur la tête de sa mère."], ok: ["Il accepte, mais il tremble."], fail: ["Il hésite. Il faudra le surveiller."], bad: ["Le jockey a parlé de notre rencontre à son entraîneur."] } },
+      { title: "Placer les paris", desc: "Parier sur l'outsider dans toute la ville, sans faire bouger les cotes.", diff: 9, heat: 1, app: [{ k: "business", label: "Répartir les mises chez vingt bookmakers", act: ["patience"] }, { k: "influence", label: "Envoyer des parieurs de paille", act: [] }],
+        text: { great: ["Vingt bookmakers, des petites mises, et des cotes qui n'ont pas bougé d'un poil."], ok: ["Les cotes ont un peu baissé, mais ça reste juteux."], fail: ["Un bookmaker a flairé le coup et a fait baisser la cote."], bad: ["Les bookmakers parlent entre eux. Quelqu'un a compris."] } },
+      { title: "Le jour de la course", desc: "Tout le monde regarde le favori. Toi, tu regardes le jockey.", diff: 11, heat: 2, app: [{ k: "influence", label: "Rester près du jockey jusqu'au départ", act: [] }, { k: "business", label: "Couvrir tes paris au dernier moment", act: [] }],
+        text: { great: ["Le favori a « trébuché » dans le dernier virage. L'outsider à 12 contre 1. On a dû faire trois voyages pour encaisser."], ok: ["Le favori est arrivé troisième. Les gains sont là, moins qu'espéré."], fail: ["Le jockey a eu peur des commissaires. Le favori a gagné."], bad: ["Les commissaires ont ouvert une enquête avant même l'arrivée."] } }],
+    news: { great: "Coup de théâtre au Grand Prix : le favori s'effondre, l'outsider l'emporte à 12 contre 1", bad: "Grand Prix de Lakeport : les commissaires soupçonnent une course truquée" } },
+  { id: "filiere", rank: [2, 3], from: ["boss"], title: "La filière canadienne", desc: "{b} veut sa propre route depuis le Canada, sans passer par personne. Trois mois pour l'ouvrir, et ensuite le whisky coulera chaque mois.", reward: { pay: [120, 200], rep: 10, side: { name: "Filière canadienne", inc: [110, 160] } },
+    steps: [
+      { title: "Rencontrer le fournisseur", desc: "Une distillerie de Windsor vend à qui paie comptant. Il faut aller les voir de l'autre côté.", diff: 11, heat: 1, app: [{ k: "influence", label: "Les séduire avec un bon dîner", act: [] }, { k: "business", label: "Négocier un prix au volume", act: [] }],
+        text: { great: ["Le fils du distillateur et moi, on a fini la nuit à chanter. Il nous vendra en priorité."], ok: ["Un contrat, à un prix correct."], fail: ["Ils vendent déjà à d'autres. On passera après."], bad: ["Les douaniers canadiens ont fouillé ma valise au retour."] } },
+      { title: "Acheter les garde-côtes", desc: "Une vedette patrouille la nuit. Ses hommes ont des familles, et des salaires ridicules.", diff: 12, heat: 0, app: [{ k: "influence", label: "Inviter le capitaine à la pêche", act: [] }, { k: "business", label: "Une enveloppe par traversée", act: [] }],
+        text: { great: ["Le capitaine de la vedette connaît désormais nos horaires, et il pêche ailleurs ces nuits-là."], ok: ["Deux hommes sur trois sont payés. Le troisième est honnête."], fail: ["Le capitaine refuse. Il faudra passer entre ses rondes."], bad: ["Le capitaine a fait un rapport. Les fédéraux sont prévenus."] } },
+      { title: "La grande traversée", desc: "Le premier convoi : six bateaux, mille caisses, une nuit.", diff: 14, heat: 5, app: [{ k: "business", label: "Coordonner les bateaux à la lanterne", act: [] }, { k: "muscle", label: "Mener le bateau de tête", act: ["risque"] }, { k: "influence", label: "Garder tout le monde calme", act: [] }],
+        text: { great: ["Mille caisses à quai avant l'aube. {b} a ouvert la première bouteille lui-même. La filière tournera chaque mois."], ok: ["Quatre bateaux sur six arrivés. La route existe."], fail: ["Le brouillard. Trois bateaux perdus de vue, deux revenus vides."], bad: ["Une vedette fédérale nous attendait au milieu du lac."] } }],
+    news: { great: "Le lac « passoire » : le whisky canadien arrive par bateaux entiers, selon un rapport fédéral", bad: "Nuit agitée sur le lac : des contrebandiers interceptés par les fédéraux" } },
+  { id: "piege", rank: [2, 3], from: ["boss"], rival: true, title: "Faire tomber un capo ennemi", desc: "Un capo de {rf} gêne {b}. Pas de sang : il faut qu'il finisse en prison, et que la police croie avoir tout trouvé seule.", reward: { pay: [80, 130], rep: 12, special: "jailRival" },
+    steps: [
+      { title: "Suivre ses habitudes", desc: "Où il dort, où il boit, où il cache ses registres.", diff: 11, heat: 0, app: [{ k: "business", label: "Le suivre pendant des semaines", act: ["patience"] }, { k: "influence", label: "Faire parler sa maîtresse", act: ["mensonge"] }],
+        text: { great: ["Il cache ses registres dans une boîte à cigares, chez sa maîtresse, rue des Ormes."], ok: ["Je connais ses habitudes. Pas encore ses secrets."], fail: ["Il change de route tous les jours. Il est méfiant."], bad: ["Il m'a repéré. Il sait que quelqu'un le suit."] } },
+      { title: "Monter le dossier", desc: "Des preuves, des vraies, assez pour un grand jury.", diff: 12, heat: 1, app: [{ k: "business", label: "Photographier ses registres", act: [] }, { k: "influence", label: "Trouver un témoin dans son équipe", act: ["trahison"] }],
+        text: { great: ["Ses registres, page par page. De quoi l'envoyer dix ans à l'ombre pour fraude fiscale."], ok: ["Assez pour une inculpation. Peut-être."], fail: ["Les preuves sont minces."], bad: ["Le témoin a eu peur et l'a prévenu."] } },
+      { title: "Le piège", desc: "Le dossier doit arriver chez Sloane, et Sloane ne doit jamais savoir d'où il vient.", diff: 13, heat: 2, app: [{ k: "influence", label: "Le faire passer par une journaliste", act: ["trahison"] }, { k: "business", label: "L'envoyer par la poste, sans un mot", act: [] }],
+        text: { great: ["Sloane l'a arrêté à la sortie de la messe, devant les photographes. {rf} cherche le traître chez elle."], ok: ["Arrêté. Ses avocats sont déjà au travail."], fail: ["Sloane a reçu le dossier, et il a classé l'affaire."], bad: ["Sloane veut savoir qui lui a envoyé le dossier. Il cherche."] } }],
+    news: { great: "Coup de filet des fédéraux : un pilier de {rf} arrêté à la sortie de la messe", bad: "Enquête : les fédéraux s'interrogent sur un mystérieux « corbeau »" } },
+  { id: "election", rank: [2, 3], from: ["politique"], title: "Faire élire {g}", desc: "{g} brigue un nouveau mandat, et son adversaire promet de « nettoyer la ville ». S'il gagne grâce à toi, la police te laissera respirer.", reward: { pay: [20, 40], rep: 8, special: "echevinAmi" },
+    steps: [
+      { title: "Remplir la caisse de campagne", desc: "Des affiches, des banquets, des journaux amis. Il faut de l'argent.", diff: 9, heat: 0, cost: 60, app: [{ k: "business", label: "Organiser un dîner de bienfaisance", act: [] }, { k: "influence", label: "Faire payer les commerçants « pour la ville »", act: [] }],
+        text: { great: ["La caisse déborde. {g} a pu acheter une page entière dans trois journaux."], ok: ["De quoi tenir la campagne."], fail: ["Les donateurs sont frileux."], bad: ["Un journaliste a remarqué d'où venait l'argent."] } },
+      { title: "Le porte-à-porte", desc: "Chaque famille de {q} doit savoir qui est son ami.", diff: 10, heat: 1, app: [{ k: "influence", label: "Serrer toutes les mains", act: [] }, { k: "muscle", label: "Décourager les colleurs d'affiches adverses", act: ["violence"] }],
+        text: { great: ["Les vieilles dames de {q} parlent de {g} comme d'un saint."], ok: ["Le quartier penche de notre côté."], fail: ["L'adversaire a plus de bénévoles que nous."], bad: ["Une bagarre avec les colleurs adverses a fait la une."] } },
+      { title: "La nuit du dépouillement", desc: "Les urnes passent la nuit à la mairie. Il faut qu'elles disent la bonne chose au matin.", diff: 12, heat: 3, app: [{ k: "business", label: "Avoir des amis parmi les assesseurs", act: [] }, { k: "influence", label: "Faire voter les retardataires", act: [] }, { k: "muscle", label: "Garder les urnes toute la nuit", act: ["violence"] }],
+        text: { great: ["{g} réélu avec une avance confortable. Le soir même, il m'a présenté au capitaine de police comme « un ami »."], ok: ["Réélu de justesse. Il sait ce qu'il me doit."], fail: ["Battu. Son adversaire va « nettoyer la ville »."], bad: ["Des urnes bourrées, et un photographe au mauvais endroit."] } }],
+    news: { great: "Élections : {g} réélu malgré les soupçons", bad: "Fraude électorale à {q} : le procureur ouvre une enquête" } },
+];
+
 
 /* ---------- Événements ----------
    when(S, h) : condition. who : rôles nécessaires ("capo", "boss", "mother", "family", "friend", "civil", "rival", "cop", "journalist").
@@ -502,7 +707,7 @@ const EVENTS = [
   { id: "tribut_rate", who: ["capo"], when: (S, h) => h.rank() >= 1 && S.me.money < 15, w: .8, title: "La part du capo", text: "{capo} te rappelle qu'il attend sa part sur tes petites affaires. « Tout ce qui se gagne dans ma rue passe par moi. »",
     choices: [
       { label: "Payer ce que tu as", fx: { money: -0.6, op: { who: "capo", d: 5 } }, res: "Il compte devant toi. « C'est maigre, mais c'est honnête. »" },
-      { label: "Promettre pour la semaine prochaine", act: ["mensonge"], fx: { op: { who: "capo", d: -6 } }, res: "« La semaine prochaine. Pas d'excuse. »" }] },
+      { label: "Promettre pour le mois prochain", act: ["mensonge"], fx: { op: { who: "capo", d: -6 } }, res: "« Le mois prochain. Pas d'excuse. »" }] },
   { id: "flic_federal", when: (S, h) => h.rank() >= 2 && S.me.heat >= 25, w: .6, title: "Les fédéraux", text: "Un agent du Bureau de la Prohibition, un certain Sloane, a pris une chambre à l'hôtel en face de chez toi. Il ne se cache même pas.",
     choices: [
       { label: "Te faire oublier quelques semaines", act: ["prudence"], fx: { heat: -15, rep: -3, money: -0.2 }, res: "Tu vis comme un employé de bureau. C'est d'un ennui mortel." },
@@ -520,7 +725,51 @@ const EVENTS = [
   { id: "jazz", when: (S, h) => h.skill("influence") >= 6, w: .6, title: "Une soirée au Levee", text: "Ce soir, un trompettiste de La Nouvelle-Orléans joue au club. Tout le monde y sera : des flics en civil, des échevins, des gangsters et leurs femmes.",
     choices: [
       { label: "Y aller et serrer des mains", req: { money: 10 }, fx: { money: -10, xp: { influence: 6 }, stress: -6, meet: "politician" }, res: "Tu as serré la main d'un échevin. Il a retenu ton nom." },
-      { label: "Y aller pour écouter, seulement", fx: { stress: -10, money: -4 }, res: "La trompette te fait oublier la semaine." }] },
+      { label: "Y aller pour écouter, seulement", fx: { stress: -10, money: -4 }, res: "La trompette te fait oublier le mois." }] },
+  { id: "stpatrick", when: (S, h) => h.month() === 3, w: 3, title: "La Saint-Patrick", text: "Kerry Hill est vert du sol au plafond. Les fanfares défilent, les flics irlandais défilent avec elles, et tout le monde boit du thé très fort qui sent le whiskey.",
+    choices: [
+      { label: "Faire la tournée des pubs fermés", req: { money: 10 }, fx: { money: -10, stress: -12, xp: { influence: 4 }, meet: "cop" }, res: "Tu as trinqué avec un sergent de police à trois heures du matin. Il t'a appelé « mon frère »." },
+      { label: "Vendre ta propre bière aux passants", act: ["risque"], fx: { money: 20, heat: 4, xp: { business: 4 } }, res: "Un tonneau vidé en une heure. Personne ne contrôle rien, un jour pareil." },
+      { label: "Rester loin de la foule", fx: { stress: -4 }, res: "Les chants montent jusqu'à ta fenêtre toute la nuit." }] },
+  { id: "sangennaro", when: (S, h) => h.month() === 9, w: 3, title: "La fête de San Gennaro", text: "Little Italy sort la statue du saint, couverte de billets épinglés. Les familles donnent, les boss donnent plus, et tout le quartier regarde qui donne quoi.",
+    choices: [
+      { label: "Épingler un gros billet sur la statue", req: { money: 20 }, act: ["generosite"], fx: { money: -20, rep: 5, op: { who: "capo", d: 5 } }, res: "Le curé a béni ton billet à voix haute. Les vieilles du quartier ont retenu ton nom." },
+      { label: "Porter la statue avec les hommes du quartier", fx: { rep: 2, stress: -8, xp: { muscle: 3 } }, res: "Des heures sous le poids du saint, l'épaule en feu. Tu en es fier." },
+      { label: "En profiter pour faire les poches", act: ["peche", "risque"], fx: { money: 15, heat: 3, rep: -2 }, res: "Une bonne récolte. Le saint, lui, a tout vu." }] },
+  { id: "noel", who: ["family"], when: (S, h) => h.month() === 12, w: 3, title: "Noël", text: "Il neige sur {q}. {family} a préparé le repas avec presque rien, et une place t'attend à table.",
+    choices: [
+      { label: "Arriver les bras chargés de cadeaux", req: { money: 25 }, act: ["generosite"], fx: { money: -25, op: { who: "family", d: 15 }, stress: -15 }, res: "Une dinde, des oranges, un manteau neuf. Personne n'a demandé d'où venait l'argent, ce soir-là." },
+      { label: "Venir, simplement", fx: { op: { who: "family", d: 6 }, stress: -10 }, res: "Une soirée sans parler d'affaires. Tu avais oublié ce que c'était." },
+      { label: "Travailler ce soir-là", act: ["avarice"], fx: { money: 15, op: { who: "family", d: -10 } }, res: "Les speakeasies sont pleins le soir de Noël. Ta place est restée vide." }] },
+  { id: "glace", when: (S, h) => h.month() <= 2, w: 1.5, title: "Le lac a gelé", text: "Le froid a pris le lac. Sur la glace, on peut faire passer des voitures entières depuis le Canada, si on ose. Certains ont déjà essayé ; tous ne sont pas revenus.",
+    choices: [
+      { label: "Traverser en voiture avec une cargaison", act: ["risque"], fx: { gamble: [.65, 3, .3], xp: { muscle: 3 }, heat: 2 }, res: "" },
+      { label: "Vendre des chaînes à neige aux contrebandiers", fx: { money: 12, xp: { business: 4 } }, res: "Les fous qui traversent paient bien leurs chaînes." },
+      { label: "Rester au chaud", fx: { stress: -4 }, res: "Le lendemain, un camion a disparu sous la glace." }] },
+  { id: "veuve", who: ["civil"], when: (S, h) => h.rank() >= 1 && S.me.rep >= 20, w: .7, title: "Une veuve demande justice", text: "Une femme en noir t'attend devant chez toi. Son fils, un livreur, a été tué pour une caisse de bière. La police s'en moque. « On dit que toi, tu peux faire quelque chose. »",
+    choices: [
+      { label: "Retrouver le coupable", act: ["violence"], fx: { rep: 6, heat: 4, stress: 4, xp: { muscle: 3 } }, res: "Le coupable a quitté la ville avec un bras en écharpe. La veuve prie pour toi chaque dimanche." },
+      { label: "Lui donner de l'argent", req: { money: 20 }, act: ["generosite"], fx: { money: -20, rep: 3, stress: -6 }, res: "Elle ne voulait pas d'argent. Elle l'a pris quand même, pour les petits." },
+      { label: "Lui dire que ce n'est pas ton affaire", act: ["cruaute"], fx: { rep: -2 }, res: "Elle t'a regardé longtemps, puis elle est partie sans un mot." }] },
+  { id: "usurier", who: ["lender"], when: (S, h) => S.me.money < 10 && !h.flag("dette_usurier"), w: 1.2, title: "Un prêt facile", text: "{lender} a entendu dire que tu étais à court. « Cinquante dollars, tout de suite. Tu me rendras soixante-quinze dans deux mois. Entre gens du quartier, on s'arrange. »",
+    choices: [
+      { label: "Accepter les cinquante dollars", fx: { money: 50, flag: "dette_usurier" }, res: "Les billets sont doux et neufs. La dette, elle, ne dort jamais." },
+      { label: "Refuser poliment", act: ["prudence"], fx: {}, res: "Il hausse les épaules. « Tu sais où me trouver. »" }] },
+  { id: "usurier_retour", who: ["lender"], when: (S, h) => h.flag("dette_usurier") && h.since("dette_usurier") >= 55, w: 6, title: "Le prêteur revient", text: "{lender} est assis dans ta cuisine quand tu rentres. Deux grands types attendent dans l'escalier. « Deux mois. Soixante-quinze dollars. »",
+    choices: [
+      { label: "Payer", req: { money: 75 }, fx: { money: -75, unflag: "dette_usurier", op: { who: "lender", d: 5 } }, res: "Il compte les billets, les glisse dans son gilet, et s'en va en saluant ta famille." },
+      { label: "Le menacer à ton tour", req: { skill: ["muscle", 9] }, act: ["violence"], fx: { unflag: "dette_usurier", rep: 4, op: { who: "lender", d: -40 } }, res: "Les deux grands types ont regardé tes mains, puis leur patron. Ils sont partis. Tu viens de te faire un ennemi patient." },
+      { label: "Demander un délai", fx: { health: -15, stress: 10, money: -0.5, unflag: "dette_usurier" }, res: "Les deux grands types t'ont expliqué ce qu'est un délai. Ils ont aussi pris la moitié de ce que tu avais." }] },
+  { id: "gamin_admire", when: (S, h) => h.rank() >= 2, w: .6, title: "Un gamin te suit", text: "Un gamin de douze ans te suit depuis une semaine. Il a ta démarche, ta façon de porter le chapeau. Ce matin, il t'a demandé du travail.",
+    choices: [
+      { label: "Lui confier de petites courses", act: ["risque"], fx: { rep: 2, xp: { influence: 3 } }, res: "Il est ravi. Toi, tu te revois à son âge, et tu n'es pas sûr que ce soit une bonne chose." },
+      { label: "Lui donner un dollar et l'envoyer à l'école", act: ["generosite"], fx: { money: -1, stress: -6 }, res: "Il a pris le dollar. L'école, on verra." },
+      { label: "Le chasser durement", act: ["cruaute"], fx: { stress: 3 }, res: "Il a couru. Il reviendra demain, ils reviennent toujours." }] },
+  { id: "carnet_flic", when: (S, h) => h.rank() >= 1, w: .5, title: "Un carnet tombé", text: "Dans un bar de {q}, un inspecteur ivre a laissé tomber son carnet. Des noms, des adresses, des descentes prévues.",
+    choices: [
+      { label: "Le porter à ton capo", act: ["loyaute"], fx: { op: { who: "capo", d: 12 }, rep: 2 }, res: "{capo} a feuilleté le carnet en silence, puis il t'a regardé comme on regarde un fils." },
+      { label: "Le garder pour toi", act: ["trahison"], fx: { xp: { business: 6 }, heat: -6 }, res: "Tu sais maintenant où la police ira le mois prochain. Toi, tu n'y seras pas." },
+      { label: "Le rendre à l'inspecteur", fx: { meet: "cop", heat: -4 }, res: "Il a blêmi, puis il t'a serré la main. Un flic qui te doit quelque chose." }] },
   { id: "dette_jeu", when: (S, h) => h.has("joueur") && S.me.money > 0, w: 1.2, title: "Une partie de poker", text: "Une partie de poker dans l'arrière-salle d'un barbier. Les mises montent. Tu sens que la chance tourne.",
     choices: [
       { label: "Tout miser", act: ["risque"], fx: { gamble: [.42, 2, 1] }, res: "" },
@@ -538,14 +787,14 @@ const NEWS = {
   promo: ["Selon nos informations, {v} prendrait du galon chez {f1}"],
 };
 
-const API = { NAMES, NICKS, ORIGINS, FAMILY_SIT, CHILDHOOD, BRANCHES, TRAITS, START_TRAITS, DISTRICTS, CITY, FACTIONS, RANK_LABEL, MISSIONS, EVENTS, NEWS };
+const API = { NAMES, NICKS, ORIGINS, FAMILY_SIT, CHILDHOOD, BRANCHES, TRAITS, START_TRAITS, DISTRICTS, CITY, FACTIONS, RANK_LABEL, MISSIONS, CHAINS, EVENTS, NEWS };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.SW_CONTENT = API;
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
 <script>
 /* Sang & Whisky : moteur (étape 1 « La rue »).
-   Un monde de personnages générés, une semaine par tour, des actions racontées, une montée en grade.
+   Un monde de personnages générés, un mois par tour, des actions racontées, une montée en grade.
    Testable avec Node : const E = require("./engine.js"). */
 (function (root) {
 "use strict";
@@ -561,6 +810,8 @@ const wpick = (a, w) => { const t = a.reduce((s, x) => s + w(x), 0); let r = R()
 let SEQ = 0;
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 function fmtDate(iso, withDay) { const d = new Date(iso + "T12:00:00Z"); return `${d.getUTCDate() === 1 ? "1er" : d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
+function addMonths(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }
+function fmtMonth(iso) { const d = new Date(iso + "T12:00:00Z"); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
 function addDays(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 const ROLE_LABEL = { boss: "Boss", underboss: "Bras droit", capo: "Capo", soldat: "Soldat", associe: "Associé", capitaine: "Capitaine de police", agent: "Agent de police", federal: "Agent fédéral", maire: "Maire", echevin: "Échevin", juge: "Juge", journaliste: "Journaliste", bookmaker: "Bookmaker", barman: "Barman", commercant: "Commerçant", preteur: "Prêteur sur gages", famille: "Famille", ami: "Ami d'enfance", recrue: "Recrue" };
@@ -591,7 +842,7 @@ const shortName = p => p.nick && R() < 0 ? p.nick : `${p.first} ${p.last}`;
 /* ---------- Nouvelle partie ---------- */
 function newGame(opts) {
   SEQ = 0;
-  const S = { v: 1, week: 0, date: "1923-01-01", npcs: {}, factions: {}, journal: [], carnet: [], flags: {}, w: null, queue: [], over: null, seenNews: {} };
+  const S = { v: 2, turn: 0, date: "1923-01-01", npcs: {}, factions: {}, journal: [], carnet: [], flags: {}, w: null, queue: [], chains: [], over: null, seenNews: {} };
   // Familles
   for (const k of ["ita", "irl", "pol", "jew"]) {
     const F = C.FACTIONS[k], home = F.home;
@@ -630,7 +881,7 @@ function newGame(opts) {
   const ch = C.CHILDHOOD[opts.childhood] || C.CHILDHOOD.bagarreur; sk[ch.k] += 3;
   S.me = { first: nm.first, last: nm.last, nick: "", age: clamp(Number(opts.age) || 16, 15, 18), eth: o, home: C.ORIGINS[o].district, dist: C.ORIGINS[o].district,
     traits, sk, xp: { muscle: 0, business: 0, influence: 0 }, money: sit.money, rep: 0, heat: 0, stress: sit.stress, health: 100,
-    rank: 0, fid: null, capo: null, weeksInRank: 0, jail: 0, drink: 0, biz: [], crew: [], fam: opts.family, child: opts.childhood, start: S.date, stats: { missions: 0, great: 0, bad: 0, arrests: 0, wounds: 0, earned: 0 } };
+    rank: 0, fid: null, capo: null, monthsInRank: 0, jail: 0, drink: 0, biz: [], side: [], crew: [], fam: opts.family, child: opts.childhood, start: S.date, stats: { missions: 0, great: 0, bad: 0, arrests: 0, wounds: 0, earned: 0 } };
   // Ta famille et ton ami d'enfance
   for (const [key, label, op] of sit.rel) {
     const sex = key === "mere" ? "f" : "m";
@@ -643,7 +894,7 @@ function newGame(opts) {
   const localCapo = Object.values(S.npcs).find(p => p.role === "capo" && p.fid === o && p.dist === S.me.home);
   if (localCapo) localCapo.known = true;
   carnet(S, `Je m'appelle ${nm.first} ${nm.last}. J'ai ${S.me.age} ans, je suis ${C.ORIGINS[o].long}, et je vis à ${C.DISTRICTS[S.me.home].name}. ${sit.desc} À ${C.CITY}, l'alcool est interdit depuis trois ans. Ça n'a jamais rendu personne sobre, mais ça a rendu certains très riches.`);
-  newWeek(S, true);
+  newTurn(S, true);
   return S;
 }
 
@@ -698,6 +949,7 @@ function resolveRole(S, role) {
     case "cop": return pick(list.filter(p => p.role === "agent"));
     case "journalist": return pick(list.filter(p => p.role === "journaliste"));
     case "politician": return pick(list.filter(p => p.role === "echevin"));
+    case "lender": return list.find(p => p.role === "preteur" && p.dist === me.home) || pick(list.filter(p => p.role === "preteur"));
   }
   return null;
 }
@@ -712,64 +964,139 @@ function ctxFor(S, roles) {
   return ctx;
 }
 // « de le clan » devient « du clan », et une phrase qui commence par un nom prend une majuscule.
-function deName(n) { return /^le /.test(n) ? "du " + n.slice(3) : /^les /.test(n) ? "des " + n.slice(4) : "de " + n; }
+function deName(n) { return /^le /i.test(n) ? "du " + n.slice(3) : /^les /i.test(n) ? "des " + n.slice(4) : "de " + n; }
 function cap1(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 function fill(str, ctx) {
   let out = "", last = 0; const src = String(str || ""), re = /\{(\w+)\}/g; let m;
   while ((m = re.exec(src))) {
     const v = ctx[m[1]];
-    let val = v == null ? m[0] : typeof v === "object" ? (v.key && GROUP[v.role] === "proches" || v.key === "oncle" ? (v.tag || v.first) : fullName(v)) : String(v);
+    let val = v == null ? m[0] : typeof v === "object" ? (v.key && GROUP[v.role] === "proches" || v.key === "oncle" ? (v.tag ? v.tag.charAt(0).toLowerCase() + v.tag.slice(1) : v.first) : fullName(v)) : String(v);
     let before = src.slice(last, m.index);
     const prev = (out + before);
-    if (/(^|\s)de $/.test(prev) && /^(le|les) /.test(val)) { before = before.replace(/de $/, ""); if (!before && /de $/.test(out)) out = out.replace(/de $/, ""); val = deName(val); }
-    else if (/(^|\s)à $/.test(prev) && /^le /.test(val)) { before = before.replace(/à $/, ""); val = "au " + val.slice(3); }
+    if (/(^|\s)de $/.test(prev) && /^(le|les) /i.test(val)) { before = before.replace(/de $/, ""); if (!before && /de $/.test(out)) out = out.replace(/de $/, ""); val = deName(val); }
+    else if (/(^|\s)à $/.test(prev) && /^(le|les) /i.test(val)) { before = before.replace(/à $/, ""); val = (/^les /i.test(val) ? "aux " + val.slice(4) : "au " + val.slice(3)); }
     if (/(^|[.!?»:]\s+|[«"]\s?)$/.test(prev)) val = cap1(val);
     out += before + val; last = m.index + m[0].length;
   }
   return out + src.slice(last);
 }
 
-/* ---------- La semaine ---------- */
-function apFor(S) { return S.me.jail ? 1 : S.me.rank >= 3 ? 3 : 2; }
-function newWeek(S, first) {
-  if (!first) { S.week++; S.date = addDays(S.date, 7); }
-  if (!first && S.date.slice(5, 10) <= "01-07") { S.me.age++; for (const p of npcs(S)) p.age++; carnet(S, `Nouvel an ${S.date.slice(0, 4)}. J'ai ${S.me.age} ans.`, "info"); }
-  S.w = { ap: apFor(S), done: [], talked: {}, missions: S.me.jail ? [] : genMissions(S), notes: [], results: [], headline: null, events: [] };
-  // Événements de la semaine : promotions et suites d'abord, puis un événement au hasard.
-  const forced = S.queue.splice(0);
-  for (const f of forced) S.w.events.push(f);
+/* ---------- Le mois ---------- */
+function apFor(S) { const r = S.me.rank; return S.me.jail ? 2 : r >= 3 ? 6 : r >= 1 ? 5 : 4; }
+function newTurn(S, first) {
+  const me = S.me;
+  if (!first) {
+    S.turn++; S.date = addMonths(S.date, 1);
+    if (S.date.slice(5, 7) === "01") { me.age++; for (const p of npcs(S)) p.age++; carnet(S, `Nouvel an ${S.date.slice(0, 4)}. J'ai ${me.age} ans.`, "info"); }
+  }
+  const ap = apFor(S);
+  S.w = { ap, apMax: ap, done: [], talked: {}, missions: me.jail ? [] : genMissions(S), notes: [], results: [], headline: null, events: [] };
+  // Événements du mois : suites et promotions d'abord, puis un ou deux événements au hasard.
+  for (const f of S.queue.splice(0)) S.w.events.push(f);
   promoChecks(S);
-  if (!S.me.jail && S.w.events.length === 0 && R() < .55) { const ev = randomEvent(S); if (ev) S.w.events.push(ev); }
-  if (S.me.stress >= 100) S.w.events.unshift(breakdownEvent(S));
+  if (!me.jail) {
+    const n = S.w.events.length, want = n >= 2 ? 0 : n === 1 ? (R() < .35 ? 1 : 0) : 1 + (R() < .4 ? 1 : 0);
+    for (let i = 0; i < want; i++) { const ev = randomEvent(S); if (ev) S.w.events.push(ev); }
+  }
+  if (me.stress >= 100) S.w.events.unshift(breakdownEvent(S));
+}
+
+/* ---------- Les donneurs d'ordres ---------- */
+const GIVER_LABEL = { chain: "Les grands coups", capo: "Ton capo", boss: "Le boss", rue: "La rue", famille: "Les tiens", rival: "L'autre camp", flic: "La police", presse: "La presse", politique: "La mairie", soi: "Pour ton compte" };
+function giverOk(S, f) {
+  const me = S.me, list = npcs(S).filter(p => p.alive && !p.jail);
+  if (f === "capo") return me.rank === 0 || !!capoOf(S);
+  if (f === "boss") { const b = bossOf(S); return me.rank >= 2 && !!b && alive(b); }
+  if (f === "famille") return list.some(p => GROUP[p.role] === "proches" || p.key === "oncle");
+  if (f === "flic") return list.some(p => p.role === "agent");
+  if (f === "presse") return list.some(p => p.role === "journaliste");
+  if (f === "politique") return list.some(p => p.role === "echevin");
+  return true;
+}
+function findGiver(S, from, m, dist) {
+  const me = S.me, list = npcs(S).filter(p => p.alive && !p.jail);
+  const near = arr => { const a = arr.filter(p => p.dist === dist); return pick(a.length ? a : arr) || null; };
+  switch (from) {
+    case "capo": {
+      if (me.rank >= 1) return { p: capoOf(S) };
+      const fid = pick(DIST_FACTIONS[dist]), c = near(list.filter(p => p.role === "capo" && p.fid === fid));
+      return c ? { p: c, fid } : null;
+    }
+    case "boss": return { p: bossOf(S) };
+    case "rue": { const roles = m.gRole ? [m.gRole] : ["bookmaker", "barman", "commercant", "preteur"]; const c = near(list.filter(p => roles.includes(p.role) && p.key !== "oncle")); return c ? { p: c } : null; }
+    case "famille": { const fam = list.filter(p => p.role === "famille" || p.key === "oncle"); const c = pick(fam.length ? fam : list.filter(p => p.key === "ami")); return c ? { p: c } : null; }
+    case "rival": { const c = near(list.filter(p => p.fid && p.fid !== me.fid && ["soldat", "capo"].includes(p.role))); return c ? { p: c, fid: c.fid } : null; }
+    case "flic": { const a = list.filter(p => p.role === "agent"), bought = a.filter(p => p.op >= 20); const c = bought.length && R() < .6 ? pick(bought) : near(a); return c ? { p: c } : null; }
+    case "presse": { const c = pick(list.filter(p => p.role === "journaliste")); return c ? { p: c } : null; }
+    case "politique": { const c = pick(list.filter(p => p.role === "echevin")); return c ? { p: c } : null; }
+  }
+  return { p: null };
+}
+function findTarget(S, type, dist) {
+  const list = npcs(S).filter(p => p.alive && !p.jail);
+  const street = list.filter(p => GROUP[p.role] === "rue" && p.key !== "oncle");
+  let pool = type === "cop" ? list.filter(p => p.role === "agent") : type === "bookmaker" ? list.filter(p => p.role === "bookmaker" && p.dist === dist)
+    : type === "judge" ? list.filter(p => p.role === "juge") : type === "journalist" ? list.filter(p => p.role === "journaliste") : street.filter(p => p.dist === dist);
+  if (!pool.length) pool = street;
+  return pick(pool);
+}
+function missionDists(S) { const me = S.me; return me.rank === 0 ? [me.home, me.home, me.dist] : [me.home].concat(CONTESTED[me.fid] || []).concat(capoOf(S) ? [capoOf(S).dist] : []); }
+function makeInst(S, m, from, dist, extra) {
+  const g = from === "soi" ? { p: null } : findGiver(S, from, m, dist); if (!g || (from !== "soi" && !g.p)) return null;
+  const inst = Object.assign({ mid: m.id, from, dist, diff: (m.diff || 0) + (R() < .3 ? ri(-1, 2) : 0) }, extra || {});
+  if (g.p) inst.gid = g.p.id;
+  if (g.fid) inst.giver = g.fid;
+  if (m.target) { const t = findTarget(S, m.target, dist); if (!t || t.id === inst.gid) return null; inst.target = t.id; }
+  if (m.rival) { const own = S.me.fid || g.fid; const opts = DIST_FACTIONS[dist].filter(f => f !== own); inst.rival = pick(opts.length ? opts : Object.keys(S.factions).filter(f => f !== own)); }
+  return inst;
 }
 function genMissions(S) {
-  const me = S.me, out = [], used = new Set();
-  const pool = C.MISSIONS.filter(m => me.rank >= m.rank[0] && me.rank <= m.rank[1]);
-  const dists = me.rank === 0 ? [me.home] : [me.home].concat(CONTESTED[me.fid] || []).concat(capoOf(S) ? [capoOf(S).dist] : []);
-  for (const m of shuffle(pool)) {
-    if (out.length >= 3) break;
-    if (used.has(m.id)) continue;
-    if (m.capoIncome && me.biz.length >= 4) continue;
-    const dist = pick(dists);
-    const inst = { mid: m.id, dist, diff: m.diff + (R() < .3 ? ri(-1, 2) : 0) };
-    if (m.target) {
-      const pool2 = npcs(S).filter(p => p.alive && !p.jail && (m.target === "cop" ? p.role === "agent" : m.target === "bookmaker" ? p.role === "bookmaker" : GROUP[p.role] === "rue" && p.key !== "oncle") && (m.target === "cop" || p.dist === dist));
-      const t = pick(pool2.length ? pool2 : npcs(S).filter(p => p.alive && GROUP[p.role] === "rue"));
-      if (!t) continue; inst.target = t.id;
-    }
-    if (m.rival) { const rf = pick(DIST_FACTIONS[dist].filter(f => f !== me.fid).concat(Object.keys(S.factions).filter(f => f !== me.fid))); inst.rival = rf; }
-    if (me.rank === 0) inst.giver = pick(DIST_FACTIONS[dist]);
-    used.add(m.id); out.push(inst);
+  const me = S.me, out = [], used = new Set(), per = {};
+  for (const ch of S.chains) { const inst = chainInst(S, ch); if (inst) out.push(inst); }
+  const n = me.rank === 0 ? 6 : 7, dists = missionDists(S);
+  const pool = shuffle(C.MISSIONS.filter(m => me.rank >= m.rank[0] && me.rank <= m.rank[1]));
+  let count = 0;
+  const tryAdd = (m, only) => {
+    if (count >= n || used.has(m.id)) return;
+    if (m.capoIncome && me.biz.length >= 5) return;
+    if (m.side && me.side.some(s => s.mid === m.id)) return;
+    const froms = m.from.filter(f => (!only || f === only) && giverOk(S, f) && (per[f] || 0) < (f === "capo" ? 4 : 2));
+    if (!froms.length) return;
+    const from = pick(froms), inst = makeInst(S, m, from, pick(dists)); if (!inst) return;
+    used.add(m.id); per[from] = (per[from] || 0) + 1; out.push(inst); count++;
+  };
+  // Dès que tu es dans une famille, ton capo te donne au moins deux boulots par mois.
+  if (me.rank >= 1) for (const m of pool) { if ((per.capo || 0) >= 2) break; if (m.from.includes("capo")) tryAdd(m, "capo"); }
+  for (const m of pool) tryAdd(m);
+  // De temps en temps, quelqu'un te propose un grand coup en plusieurs étapes.
+  if (S.chains.length < 2 && R() < .4) {
+    const cands = C.CHAINS.filter(c => me.rank >= c.rank[0] && me.rank <= c.rank[1] && !S.chains.some(x => x.id === c.id) && !(S.flags["chain_" + c.id] && daysSince(S, S.flags["chain_" + c.id]) < 300) && c.from.some(f => giverOk(S, f)));
+    const c = pick(cands);
+    if (c) { const from = pick(c.from.filter(f => giverOk(S, f))), inst = makeInst(S, c, from, pick(dists), { chain: c.id, step: 0 }); if (inst) { inst.diff = c.steps[0].diff + (R() < .3 ? ri(-1, 1) : 0); out.push(inst); } }
   }
   return out;
 }
+function chainDef(id) { return C.CHAINS.find(c => c.id === id); }
+function chainInst(S, ch) {
+  const c = chainDef(ch.id); if (!c) return null;
+  const st = c.steps[ch.step], last = ch.step === c.steps.length - 1;
+  if (ch.from === "capo" && S.me.rank >= 1 && capoOf(S)) ch.gid = capoOf(S).id;
+  return { mid: c.id, chain: c.id, step: ch.step, from: ch.from, dist: ch.dist, gid: ch.gid, giver: ch.giver, target: ch.target, rival: ch.rival, diff: Math.max(1, st.diff - (last ? Math.round(ch.prep * 1.2) : 0)), prep: ch.prep };
+}
+function missionDef(inst) {
+  if (!inst.chain) return C.MISSIONS.find(x => x.id === inst.mid);
+  const c = chainDef(inst.chain), st = c.steps[inst.step], last = inst.step === c.steps.length - 1;
+  return Object.assign({ pay: [0, 0], rep: 2 }, st, { id: c.id, chainTitle: c.title, desc: inst.step === 0 ? c.desc + " " + st.desc : st.desc, from: c.from, news: last ? c.news : null, last, nsteps: c.steps.length, reward: c.reward, rival: c.rival, gRole: c.gRole });
+}
 function missionCtx(S, inst) {
-  const m = C.MISSIONS.find(x => x.id === inst.mid), capo = capoOf(S);
-  const ctx = { q: districtName(inst.dist), c: capo ? fullName(capo) : "le patron", f: inst.giver ? S.factions[inst.giver].name : (myFaction(S) ? myFaction(S).name : "la pègre") };
-  if (inst.target) ctx.t = fullName(N(S, inst.target));
-  if (inst.rival) ctx.rf = S.factions[inst.rival].name;
+  const m = missionDef(inst), capo = capoOf(S), hf = S.factions[S.me.fid || homeFid(S)];
+  const boss = bossOf(S) || (hf && N(S, hf.boss));
+  const ctx = { q: districtName(inst.dist), c: capo || "le patron", b: boss || "le boss", f: inst.giver ? S.factions[inst.giver].name : (myFaction(S) ? myFaction(S).name : "la pègre"), rf: inst.rival ? S.factions[inst.rival].name : "la concurrence" };
+  if (inst.gid) ctx.g = N(S, inst.gid);
+  if (inst.target) ctx.t = N(S, inst.target);
   return { m, ctx };
 }
+function missionTitle(S, inst) { const { m, ctx } = missionCtx(S, inst); return fill(m.title, ctx); }
 // Chances d'une approche : branche (traits compris) contre difficulté. On montre une tendance, jamais un pourcentage.
 function chance(S, inst, app) {
   const k = app.k, v = skill(S, k);
@@ -780,77 +1107,133 @@ function chance(S, inst, app) {
   return clamp(p, .05, .93);
 }
 function chanceLabel(p) { return p >= .75 ? ["Dans la poche", "good"] : p >= .55 ? ["Jouable", "mid"] : p >= .35 ? ["Risqué", "warn"] : ["De la folie", "bad"]; }
+const PAYX = 1.5, REPX = 1.35, XPX = 1.4;
+const OPD = { capo: [-8, -3, 5, 9], boss: [-10, -4, 6, 11], def: [-6, -2, 5, 8] };
+const BIZ_NAMES = ["Le Chat Noir", "Chez Rosa", "Le Velvet", "L'Arrière-Boutique", "Le Blue Note", "Le Trèfle", "La Cave", "Le Lanterne", "Le Petit Paris"];
+function canMission(S, inst) { const m = missionDef(inst); return !!m && !inst.done && S.w.ap > 0 && !S.me.jail && !(m.cost && S.me.money < m.cost); }
+function addSide(S, mid, name, inc, dist) { S.me.side.push({ mid, name, inc: Math.round(inc), dist, since: S.date }); }
 function doMission(S, idx, appIdx) {
-  const w = S.w, inst = w.missions[idx]; if (!inst || inst.done || w.ap <= 0) return null;
+  const w = S.w, inst = w.missions[idx]; if (!inst || !canMission(S, inst)) return null;
   const { m, ctx } = missionCtx(S, inst), app = m.app[appIdx] || m.app[0], me = S.me;
   w.ap--; inst.done = true;
+  const fx = [];
+  if (m.cost) { me.money -= m.cost; fx.push(`-${m.cost} $ de mise`); }
   const p = chance(S, inst, app), r = R();
   const grade = r < p * .35 ? 3 : r < p ? 2 : r < p + (1 - p) * .75 ? 1 : 0;
   const key = ["bad", "fail", "ok", "great"][grade];
-  let text = fill(pick(m.text[key]), ctx);
-  const fx = [];
+  const text = fill(pick(m.text[key]), ctx);
+  const title = fill(m.chainTitle ? `${m.chainTitle} : ${m.title}` : m.title, ctx);
   const scale = me.rank >= 2 ? 1.4 : 1;
   // Argent, réputation, chaleur
   if (grade >= 2) {
-    let pay = ri(m.pay[0], m.pay[1]) * (grade === 3 ? 1.5 : 1) * scale;
-    const cut = me.rank >= 1 && me.rank < 3 ? .3 : 0; // la part du capo
+    let pay = ri(m.pay[0], m.pay[1]) * (grade === 3 ? 1.5 : 1) * scale * PAYX;
+    const cut = inst.from === "capo" && me.rank >= 1 && me.rank < 3 ? .3 : 0; // la part du capo
     pay = Math.round(pay * (1 - cut));
     if (pay) { me.money += pay; me.stats.earned += pay; fx.push(`+${pay} $${cut ? " (après la part de ton capo)" : ""}`); }
-    const rep = Math.max(1, Math.round(m.rep * (grade === 3 ? 1.5 : 1) * (1 - me.rep / 125))); me.rep = clamp(me.rep + rep, 0, 100); fx.push(`Réputation +${rep}`);
+    const rep = Math.max(1, Math.round(m.rep * REPX * (grade === 3 ? 1.5 : 1) * (1 - me.rep / 125))); me.rep = clamp(me.rep + rep, 0, 100); fx.push(`Réputation +${rep}`);
   } else if (grade === 1) { me.rep = clamp(me.rep - 1, 0, 100); fx.push("Réputation -1"); }
-  const heat = Math.round((m.heat + (app.act && app.act.includes("violence") ? 2 : 0)) * (grade === 0 ? 2.2 : grade === 3 ? .6 : 1));
+  const heat = Math.round(((m.heat || 0) + (app.act && app.act.includes("violence") ? 2 : 0)) * (grade === 0 ? 2.2 : grade === 3 ? .6 : 1));
   if (heat) { me.heat = clamp(me.heat + heat, 0, 100); fx.push(`Police ${heat > 0 ? "+" : ""}${heat}`); }
   // Expérience
-  const xp = [2, 3, 4, 6][grade] + Math.round(inst.diff / 4);
+  const xp = Math.round(([2, 3, 4, 6][grade] + inst.diff / 4) * XPX);
   addXp(S, app.k, xp); fx.push(`${C.BRANCHES[app.k].label} +${xp} xp`);
-  // Personnages : le capo, la cible, la famille rivale
-  const capo = capoOf(S);
-  if (capo && me.rank >= 1) { const d = [-8, -3, 4, 8][grade]; opAdd(S, capo, d); fx.push(`${capo.first} ${capo.last} ${d > 0 ? "+" : ""}${d}`); }
-  if (inst.giver && me.rank === 0) { const lc = npcs(S).find(p => p.role === "capo" && p.fid === inst.giver && p.dist === inst.dist && p.alive); if (lc && grade >= 2) { opAdd(S, lc, grade === 3 ? 6 : 3); } }
+  // Celui qui t'a confié le travail
+  const g = inst.gid && N(S, inst.gid);
+  if (g && g.alive) { const d = (OPD[inst.from] || OPD.def)[grade]; opAdd(S, g, d); fx.push(`${g.first} ${g.last} ${d > 0 ? "+" : ""}${d}`); }
+  // Travailler pour l'autre camp, ça finit par se savoir.
+  if (inst.from === "rival" && me.rank >= 1 && grade !== 1 && R() < (grade === 0 ? .6 : .25)) { const c = capoOf(S); if (c) { opAdd(S, c, -12); fx.push(`${c.first} ${c.last} l'a appris : -12`); } }
   if (inst.target) {
-    const t = N(S, inst.target);
-    const d = m.target === "cop" ? (grade >= 2 ? 15 : -10) : app.act && (app.act.includes("violence") || app.act.includes("cruaute")) ? -18 : grade >= 2 ? -6 : -10;
+    const t = N(S, inst.target), bought = m.target === "cop" || m.target === "judge";
+    const d = bought ? (grade >= 2 ? 15 : -10) : app.act && (app.act.includes("violence") || app.act.includes("cruaute")) ? -18 : grade >= 2 ? -6 : -10;
     opAdd(S, t, d); fx.push(`${t.first} ${t.last} ${d > 0 ? "+" : ""}${d}`);
-    if (m.target === "cop" && grade >= 2) { t.tag = "acheté"; me.heat = clamp(me.heat - 6, 0, 100); }
-    if (m.id === "temoin" && grade === 3 && R() < .5) { t.dist = "loop"; }
+    if (bought && grade >= 2) t.tag = "acheté";
+    if (m.target === "cop" && grade >= 2) me.heat = clamp(me.heat - 6, 0, 100);
+    if (m.target === "judge" && grade >= 2) { S.flags.jugeAchete = S.date; fx.push("Un juge dans ta poche : tes peines de prison seront plus courtes"); }
+    if (m.id === "temoin" && grade === 3 && R() < .5) t.dist = "loop";
   }
-  if (inst.rival && grade !== 1) { for (const q of memberOf(S, inst.rival, ["capo"])) opAdd(S, q, grade === 0 ? -6 : -4); }
+  if (inst.rival && grade !== 1) {
+    const d = m.special === "treve" ? (grade >= 2 ? 10 : -8) : grade === 0 ? -6 : -4;
+    for (const q of memberOf(S, inst.rival, ["capo"])) opAdd(S, q, d);
+    if (m.special === "treve" && grade >= 2) { S.flags["treve_" + inst.rival] = S.date; fx.push(`Trêve avec ${S.factions[inst.rival].name}`); }
+  }
   // Stress selon tes traits
   const st = addStress(S, app.act);
   if (st > 0) fx.push(`Ça te pèse : stress +${st}`); else if (st < 0) fx.push(`Ça te soulage : stress ${st}`);
   // Catastrophe : blessure ou arrestation
-  let after = "";
+  const after = [];
   if (grade === 0) {
     me.stats.bad++;
-    const arrest = R() < .12 + me.heat / 300;
-    if (arrest) after = arrest_(S, ri(2, 5) + Math.floor(me.heat / 25));
-    else { const dmg = ri(15, 32); me.health = clamp(me.health - dmg, 0, 100); me.stats.wounds++; fx.push(`Blessé : santé -${dmg}`); if (dmg >= 28 && !me.traits.includes("balafre") && R() < .4) { me.traits.push("balafre"); after = "Il te restera une cicatrice. Désormais, tu es balafré."; } }
+    if (R() < .12 + me.heat / 300) after.push(arrest_(S, ri(1, 2) + Math.floor(me.heat / 40)));
+    else { const dmg = ri(15, 32); me.health = clamp(me.health - dmg, 0, 100); me.stats.wounds++; fx.push(`Blessé : santé -${dmg}`); if (dmg >= 28 && !me.traits.includes("balafre") && R() < .4) { me.traits.push("balafre"); after.push("Il te restera une cicatrice. Désormais, tu es balafré."); } }
   }
-  if (me.jail) S.w.ap = 0;
   if (grade === 3) me.stats.great++;
   me.stats.missions++;
-  // Affaires de capo et recrues
-  if (m.capoIncome && grade >= 2) { me.biz.push({ name: pick(["Le Chat Noir", "Chez Rosa", "Le Velvet", "L'Arrière-Boutique", "Le Blue Note", "Le Trèfle", "La Cave"]) + (me.biz.length ? ` ${me.biz.length + 1}` : ""), dist: inst.dist, lvl: grade === 3 ? 2 : 1 }); fx.push("Nouvelle affaire ouverte"); }
+  // Effets particuliers
+  if (m.special === "indic") {
+    if (grade >= 2 && R() < .2) { me.rep = clamp(me.rep - 4, 0, 100); fx.push("Des bruits courent sur toi : réputation -4"); }
+    if (grade === 0) { me.rep = clamp(me.rep - 6, 0, 100); after.push("Dans la rue, certains te traitent de balance."); }
+  }
+  if (m.special === "proches" && grade >= 2) { me.stress = clamp(me.stress - 8, 0, 100); fx.push("Tu as aidé les tiens : stress -8"); }
+  if (m.special === "campagne" && grade >= 2) { S.flags.echevinAmi = S.date; fx.push("Un ami à la mairie : la police t'oubliera plus vite"); }
+  if (m.special === "former" && grade >= 2) { for (const id of me.crew) { const c = N(S, id); if (c && c.alive) { opAdd(S, c, 8); const k = app.k; c.sk[k] = Math.min(20, c.sk[k] + 1); } } fx.push("Tes gars progressent"); }
+  if (m.side && grade >= 2) { const inc = ri(m.side.inc[0], m.side.inc[1]) * (grade === 3 ? 1.25 : 1); addSide(S, m.id, fill(m.side.name, ctx), inc, inst.dist); fx.push(`Nouvelle affaire : +${Math.round(inc)} $ par mois`); }
+  if (m.capoIncome && grade >= 2) { me.biz.push({ name: pick(BIZ_NAMES) + (me.biz.length ? ` ${me.biz.length + 1}` : ""), dist: inst.dist, lvl: grade === 3 ? 2 : 1 }); fx.push("Nouvel établissement ouvert"); }
   if (m.recruit && grade >= 2) { const nr = npc(S, { eth: R() < .7 ? me.eth : pick(["ita", "irl", "pol", "jew"]), role: "recrue", fid: me.fid, sup: "me", dist: inst.dist, age: ri(17, 23), lvl: grade === 3 ? 7 : 5, op: 40, known: true }); me.crew.push(nr.id); fx.push(`${nr.first} ${nr.last} rejoint ton équipe`); }
-  if (m.recruit && grade === 0) after = "Tu as failli faire entrer un mouchard dans ton équipe.";
+  if (m.recruit && grade === 0) after.push("Tu as failli faire entrer un mouchard dans ton équipe.");
+  if (inst.chain) { const t = chainProgress(S, inst, m, grade, ctx, fx); if (t) after.push(t); }
+  if (me.jail) S.w.ap = 0;
   // Journal
-  const title = m.news && m.news[key] ? fill(m.news[key], ctx) : null;
-  if (title && (!w.headline || grade === 0)) w.headline = { title, mine: true };
-  const res = { title: m.title, approach: app.label, grade, text, fx, after, chance: chanceLabel(p)[0] };
+  const head = m.news && m.news[key] ? fill(m.news[key], ctx) : null;
+  if (head && (!w.headline || grade === 0)) w.headline = { title: head, mine: true };
+  const res = { title, approach: app.label, grade, text, fx, after: after.join(" "), chance: chanceLabel(p)[0], chain: inst.chain ? { step: inst.step + 1, of: m.nsteps } : null };
   w.results.push(res); w.done.push(`mission:${m.id}`);
-  carnet(S, `${m.title} : ${text}${after ? " " + after : ""}`, ["bad", "fail", "ok", "great"][grade]);
+  carnet(S, `${title} : ${text}${res.after ? " " + res.after : ""}`, key);
   return res;
 }
-function arrest_(S, weeks) {
-  const me = S.me; me.jail = weeks; me.stats.arrests++; me.heat = clamp(me.heat - 15, 0, 100);
+/* Les grands coups : une étape par mois, la préparation rend la dernière plus facile. */
+function endChain(S, ch) { S.chains = S.chains.filter(x => x !== ch); S.flags["chain_" + ch.id] = S.date; }
+function chainProgress(S, inst, m, grade, ctx, fx) {
+  const me = S.me, c = chainDef(inst.chain);
+  let ch = S.chains.find(x => x.id === inst.chain);
+  if (!ch) { ch = { id: c.id, step: 0, prep: 0, dist: inst.dist, gid: inst.gid, giver: inst.giver, from: inst.from, target: inst.target, rival: inst.rival, started: S.date }; S.chains.push(ch); }
+  ch.moved = S.turn; ch.idle = 0; ch.title = ch.title || fill(c.title, ctx);
+  if (!m.last) {
+    ch.prep += [-1, 0, 1, 2][grade];
+    if (grade === 0 && R() < .5) { endChain(S, ch); return "Le coup est éventé : il faut tout abandonner."; }
+    ch.step++;
+    return `Prochaine étape le mois prochain : ${fill(c.steps[ch.step].title, ctx)}.`;
+  }
+  endChain(S, ch);
+  const rw = m.reward, g = inst.gid && N(S, inst.gid);
+  if (grade >= 2) {
+    const k = grade === 3 ? 1.5 : 1, cut = inst.from === "capo" && me.rank >= 1 && me.rank < 3 ? .25 : 0;
+    const pay = Math.round(ri(rw.pay[0], rw.pay[1]) * k * (me.rank >= 2 ? 1.2 : 1) * (1 - cut));
+    if (pay) { me.money += pay; me.stats.earned += pay; fx.push(`Le grand coup rapporte +${pay} $${cut ? " (après la part de ton capo)" : ""}`); }
+    const rep = Math.round(rw.rep * k * (1 - me.rep / 140)); me.rep = clamp(me.rep + rep, 0, 100); fx.push(`Réputation +${rep}`);
+    if (g && g.alive) { opAdd(S, g, 10); fx.push(`${g.first} ${g.last} +10`); }
+    if (rw.side) { const inc = ri(rw.side.inc[0], rw.side.inc[1]) * k; addSide(S, c.id, fill(rw.side.name, ctx), inc, inst.dist); fx.push(`Nouvelle affaire : +${Math.round(inc)} $ par mois`); }
+    if (rw.special === "jailRival" && inst.rival) {
+      const v = pick(memberOf(S, inst.rival, ["capo"]));
+      if (v) { v.jail = ri(8, 14); v.known = true; fx.push(`${v.first} ${v.last} part en prison`); for (const q of memberOf(S, inst.rival, ["boss", "underboss"])) opAdd(S, q, -6); }
+    }
+    if (rw.special === "echevinAmi") { S.flags.echevinAmi = S.date; if (g) opAdd(S, g, 15); fx.push("Un ami à la mairie : la police t'oubliera plus vite"); }
+    me.stats.coups = (me.stats.coups || 0) + 1;
+    return "Le grand coup est terminé.";
+  }
+  if (grade === 0) { me.rep = clamp(me.rep - 3, 0, 100); fx.push("Réputation -3"); }
+  return "Des mois de préparation pour rien.";
+}
+function arrest_(S, months) {
+  const me = S.me; if (S.flags.jugeAchete && months > 1) months--;
+  me.jail = months; me.jailT = S.turn; me.stats.arrests++; me.heat = clamp(me.heat - 15, 0, 100);
   S.queue.push(interrogationEvent(S));
   S.w.headline = S.w.headline || { title: `Un jeune homme de ${districtName(me.dist)} arrêté et interrogé`, mine: true };
-  return `Arrêté. On te garde ${weeks} semaines au moins.`;
+  return `Arrêté. On te garde ${months} mois au moins.`;
 }
 
 /* ---------- Actions personnelles ---------- */
 const TALKS = {
-  verre: { label: "Boire un verre", desc: "Discuter, écouter, se rapprocher.", cost: 2 },
+  verre: { label: "Boire un verre", desc: "Discuter, écouter, se rapprocher.", cost: 3 },
   cadeau: { label: "Faire un cadeau", desc: "Un geste qui ne s'oublie pas.", cost: 0 },
   service: { label: "Rendre un service", desc: "Donner de ton temps et de ta sueur.", cost: 0 },
   conseil: { label: "Demander conseil", desc: "Apprendre de quelqu'un qui en sait plus.", cost: 0 },
@@ -858,7 +1241,7 @@ const TALKS = {
 function giftCost(S) { return S.me.rank >= 2 ? 25 : S.me.rank === 1 ? 10 : 4; }
 function canTalk(S, p, kind) {
   if (!alive(p) || S.w.ap <= 0 || S.w.talked[p.id] || S.me.jail) return false;
-  if (kind === "verre" && S.me.money < 2) return false;
+  if (kind === "verre" && S.me.money < 3) return false;
   if (kind === "cadeau" && S.me.money < giftCost(S)) return false;
   if (kind === "conseil") { const b = bestBranch(p); return p.sk[b] > S.me.sk[b] + 1 && p.op >= 10; }
   return true;
@@ -870,7 +1253,7 @@ function doTalk(S, id, kind) {
   let d = 0, text = "", fx = [];
   const inf = skill(S, "influence");
   const hostile = p.op < -20;
-  if (kind === "verre") { me.money -= 2; d = Math.round(3 + inf * .5 + (R() - .3) * 6 - (hostile ? 4 : 0)); me.stress = clamp(me.stress - 3, 0, 100); text = pick(["On a parlé de tout et de rien, et surtout de rien d'important. Mais on a parlé.", "Deux verres de gin de baignoire, une histoire de pêche sur le lac. Il a fini par rire.", "Il m'a raconté sa jeunesse au pays. J'ai écouté, et c'est ce qu'il voulait."]); addXp(S, "influence", 2); }
+  if (kind === "verre") { me.money -= 3; d = Math.round(3 + inf * .5 + (R() - .3) * 6 - (hostile ? 4 : 0)); me.stress = clamp(me.stress - 3, 0, 100); text = pick(["On a parlé de tout et de rien, et surtout de rien d'important. Mais on a parlé.", "Deux verres de gin de baignoire, une histoire de pêche sur le lac. Il a fini par rire.", "Il m'a raconté sa jeunesse au pays. J'ai écouté, et c'est ce qu'il voulait."]); addXp(S, "influence", 2); }
   if (kind === "cadeau") { const c = giftCost(S); me.money -= c; d = Math.round(7 + c / 4 + inf * .3); text = pick(["Une boîte de cigares de La Havane. Il l'a soupesée, puis il a souri.", "Une bouteille de vrai scotch, d'avant la Prohibition. Ça vaut plus qu'un discours.", "Un chapeau neuf de chez le meilleur chapelier de Downtown."]); const s = addStress(S, ["generosite"]); if (s) fx.push(`Ça te pèse : stress +${s}`); }
   if (kind === "service") { d = Math.round(9 + R() * 6); me.stress = clamp(me.stress + 3, 0, 100); addXp(S, "muscle", 2); text = pick(["J'ai déménagé sa cave entière un dimanche. Il ne l'oubliera pas.", "J'ai réglé un problème avec un voisin trop bruyant. Proprement.", "J'ai tenu sa boutique toute une journée pendant qu'il enterrait sa tante."]); }
   if (kind === "conseil") { const b = bestBranch(p); d = 3; addXp(S, b, 6 + Math.round(p.sk[b] / 3)); text = `Il m'a appris deux ou trois choses que personne n'enseigne. ${C.BRANCHES[b].label} : +${6 + Math.round(p.sk[b] / 3)} xp.`; }
@@ -882,18 +1265,18 @@ function doTalk(S, id, kind) {
   return res;
 }
 const SELF = {
-  boxe: { label: "Salle de boxe", desc: "Frapper le sac, encaisser les coups.", k: "muscle", cost: 1 },
-  bookmaker: { label: "Arrière-boutique du bookmaker", desc: "Apprendre à compter, à prévoir, à flairer.", k: "business", cost: 1 },
-  cercle: { label: "Le cercle de jeu du Levee", desc: "Observer comment parlent ceux qui comptent.", k: "influence", cost: 3 },
+  boxe: { label: "Salle de boxe", desc: "Frapper le sac, encaisser les coups.", k: "muscle", cost: 3 },
+  bookmaker: { label: "Arrière-boutique du bookmaker", desc: "Apprendre à compter, à prévoir, à flairer.", k: "business", cost: 3 },
+  cercle: { label: "Le cercle de jeu du Levee", desc: "Observer comment parlent ceux qui comptent.", k: "influence", cost: 8 },
   repos: { label: "Souffler", desc: "Dormir, marcher au bord du lac, oublier. Stress et santé.", cost: 0 },
-  famille: { label: "Passer du temps avec ta famille", desc: "Un repas, de l'argent pour le loyer. Stress en baisse.", cost: 5 },
+  famille: { label: "Passer du temps avec ta famille", desc: "Un repas, de l'argent pour le loyer. Stress en baisse.", cost: 12 },
   profil: { label: "Te faire discret", desc: "Rester loin des affaires. La police t'oublie un peu.", cost: 0 },
   // Prison
   tenir: { label: "Tenir bon", desc: "Garder la tête froide derrière les barreaux.", cost: 0, jail: true },
   contacts: { label: "Te faire des contacts", desc: "En prison aussi, on se fait des amis utiles.", cost: 0, jail: true },
   avocat: { label: "Payer un avocat", desc: "Un bon avocat raccourcit tout.", cost: 0, jail: true },
 };
-function avocatCost(S) { return 25 * S.me.jail + 20 * S.me.rank; }
+function avocatCost(S) { return 60 * S.me.jail + 30 * S.me.rank; }
 function canSelf(S, k) {
   const a = SELF[k]; if (!a || S.w.ap <= 0 || S.w.done.includes("self:" + k)) return false;
   if (!!a.jail !== !!S.me.jail) return false;
@@ -905,13 +1288,13 @@ function doSelf(S, k) {
   const a = SELF[k], me = S.me; S.w.ap--; S.w.done.push("self:" + k);
   let text = "", fx = [];
   me.money -= a.cost; if (a.cost) fx.push(`-${a.cost} $`);
-  if (a.k) { const n = 6 + Math.round(R() * 3); addXp(S, a.k, n); fx.push(`${C.BRANCHES[a.k].label} +${n} xp`); text = { boxe: "Deux heures de sac et de corde à sauter. Le vieux Nolan m'a montré comment rentrer la tête.", bookmaker: "J'ai passé la journée derrière le comptoir, à regarder les cotes bouger et les gens perdre.", cercle: "J'ai payé une partie de cartes pour avoir le droit d'écouter. Les gens importants parlent bas, mais ils parlent." }[k]; }
-  if (k === "repos") { me.stress = clamp(me.stress - 16, 0, 100); me.health = clamp(me.health + 8, 0, 100); fx.push("Stress -16", "Santé +8"); text = "Une journée entière sans regarder par-dessus mon épaule."; }
-  if (k === "famille") { me.stress = clamp(me.stress - 10, 0, 100); const f = resolveRole(S, "family"); if (f) opAdd(S, f, 6); fx.push("Stress -10"); text = "Le repas du dimanche. On n'a pas parlé de mon travail."; }
-  if (k === "profil") { me.heat = clamp(me.heat - 12, 0, 100); me.rep = clamp(me.rep - 1, 0, 100); fx.push("Police -12", "Réputation -1"); text = "J'ai joué l'honnête homme toute la semaine. Les flics aussi savent jouer : ils ont fait semblant de me croire."; }
-  if (k === "tenir") { me.stress = clamp(me.stress - 8, 0, 100); fx.push("Stress -8"); text = "Les murs suintent, la soupe est froide. Je compte les jours en traits sur le mur."; }
-  if (k === "contacts") { me.rep = clamp(me.rep + 2, 0, 100); addXp(S, "influence", 4); fx.push("Réputation +2", "Influence +4 xp"); text = "Un vieux faussaire m'a pris en amitié dans la cour. Il connaît tout le monde, dehors."; }
-  if (k === "avocat") { const c = avocatCost(S); me.money -= c; fx.push(`-${c} $`); me.jail = 1; text = "L'avocat a trouvé un vice de procédure. Je sors la semaine prochaine."; }
+  if (a.k) { const n = 9 + Math.round(R() * 4); addXp(S, a.k, n); fx.push(`${C.BRANCHES[a.k].label} +${n} xp`); text = { boxe: "Un mois de sac et de corde à sauter. Le vieux Nolan m'a montré comment rentrer la tête.", bookmaker: "J'ai passé mes après-midi derrière le comptoir, à regarder les cotes bouger et les gens perdre.", cercle: "J'ai payé une partie de cartes pour avoir le droit d'écouter. Les gens importants parlent bas, mais ils parlent." }[k]; }
+  if (k === "repos") { me.stress = clamp(me.stress - 22, 0, 100); me.health = clamp(me.health + 12, 0, 100); fx.push("Stress -22", "Santé +12"); text = "Des journées entières sans regarder par-dessus mon épaule."; }
+  if (k === "famille") { me.stress = clamp(me.stress - 14, 0, 100); const f = resolveRole(S, "family"); if (f) opAdd(S, f, 8); fx.push("Stress -14"); text = "Le repas du dimanche. On n'a pas parlé de mon travail."; }
+  if (k === "profil") { me.heat = clamp(me.heat - 15, 0, 100); me.rep = clamp(me.rep - 1, 0, 100); fx.push("Police -15", "Réputation -1"); text = "J'ai joué l'honnête homme tout le mois. Les flics aussi savent jouer : ils ont fait semblant de me croire."; }
+  if (k === "tenir") { me.stress = clamp(me.stress - 10, 0, 100); fx.push("Stress -10"); text = "Les murs suintent, la soupe est froide. Je compte les jours en traits sur le mur."; }
+  if (k === "contacts") { me.rep = clamp(me.rep + 3, 0, 100); addXp(S, "influence", 6); fx.push("Réputation +3", "Influence +6 xp"); text = "Un vieux faussaire m'a pris en amitié dans la cour. Il connaît tout le monde, dehors."; }
+  if (k === "avocat") { const c = avocatCost(S); me.money -= c; fx.push(`-${c} $`); me.jail = 1; text = "L'avocat a trouvé un vice de procédure. Je sors à la fin du mois."; }
   const res = { title: a.label, text, fx, grade: 2 };
   S.w.results.push(res);
   return res;
@@ -920,7 +1303,7 @@ function doSelf(S, k) {
 /* ---------- Événements ---------- */
 function helpers(S) {
   const me = S.me;
-  return { rank: () => me.rank, skill: k => skill(S, k), has: t => me.traits.includes(t), op: role => { const p = resolveRole(S, role); return p ? p.op : -999; }, age: () => me.age, flag: f => !!S.flags[f] };
+  return { rank: () => me.rank, skill: k => skill(S, k), has: t => me.traits.includes(t), op: role => { const p = resolveRole(S, role); return p ? p.op : -999; }, age: () => me.age, flag: f => !!S.flags[f], month: () => Number(S.date.slice(5, 7)), since: f => S.flags[f] ? daysSince(S, S.flags[f]) : 9999 };
 }
 function randomEvent(S) {
   const h = helpers(S);
@@ -979,16 +1362,17 @@ function applyFx(S, f, ctx, fx) {
   if (f.xp) for (const [k, v] of Object.entries(f.xp)) { addXp(S, k, v); fx.push(`${C.BRANCHES[k].label} +${v} xp`); }
   for (const key of ["op", "op2"]) if (f[key]) { const p = ctx[f[key].who] && typeof ctx[f[key].who] === "object" ? ctx[f[key].who] : resolveRole(S, f[key].who); if (p) { opAdd(S, p, f[key].d); fx.push(`${p.first} ${p.last} ${f[key].d > 0 ? "+" : ""}${f[key].d}`); } }
   if (f.flag) S.flags[f.flag] = S.date;
+  if (f.unflag) delete S.flags[f.unflag];
   if (f.gamble) { const [p, mult, frac] = f.gamble; const stake = Math.max(1, Math.round(Math.max(0, me.money) * frac)); if (R() < p) { const g = Math.round(stake * (mult - 1)); me.money += g; fx.push(`+${g} $`); txt = "Gagné ! Tu ramasses les billets sous les regards jaloux."; } else { me.money -= stake; fx.push(`-${stake} $`); txt = "Perdu. L'argent change de poche, comme toujours."; } }
   if (f.fight) { const p = clamp(.5 + (skill(S, "muscle") - 9) * .07, .1, .9); if (R() < p) { me.money += f.fight; me.rep = clamp(me.rep + 5, 0, 100); me.health = clamp(me.health - 8, 0, 100); addXp(S, "muscle", 6); fx.push(`+${f.fight} $`, "Réputation +5", "Santé -8"); txt = "Au troisième round, le Polonais est tombé. La cave entière a scandé ton nom."; } else { me.health = clamp(me.health - 20, 0, 100); me.rep = clamp(me.rep + 1, 0, 100); addXp(S, "muscle", 4); fx.push("Santé -20"); txt = "Tu t'es réveillé sur le sol en terre battue. Mais tu t'es relevé, et ça, ils l'ont vu."; } }
   if (f.addiction) { me.drink++; if (me.drink >= 2 && !me.traits.includes("buveur")) { me.traits.push("buveur"); fx.push("Nouveau trait : Buveur"); } }
   if (f.rivalHit) { const rf = Object.values(S.factions).find(x => x.name === ctx.rf); if (rf) S.w.headline = { title: `Enquête : ${rf.name} au cœur du trafic d'alcool, selon nos sources`, mine: false }; }
   if (f.meet) { const p = resolveRole(S, f.meet); if (p) { p.known = true; opAdd(S, p, 6); fx.push(`Nouveau contact : ${p.first} ${p.last}`); } }
-  if (f.flee) { if (R() < .6) { txt = "Tu atterris dans la cour voisine et tu disparais dans la ville. Ta famille, elle, a eu droit à toutes les questions."; } else { txt = "Ta cheville cède à l'atterrissage. Ils te ramassent dans la cour."; fx.push(arrest_(S, ri(2, 4))); } }
+  if (f.flee) { if (R() < .6) { txt = "Tu atterris dans la cour voisine et tu disparais dans la ville. Ta famille, elle, a eu droit à toutes les questions."; } else { txt = "Ta cheville cède à l'atterrissage. Ils te ramassent dans la cour."; fx.push(arrest_(S, 1)); } }
   if (f.join) { joinFaction(S, f.join.fid, f.join.capo); fx.push(`Tu rejoins ${S.factions[f.join.fid].name}`); }
   if (f.rankUp) { rankUp(S); fx.push(`Nouveau rang : ${rankLabel(S)}`); }
   if (f.trait) { if (!me.traits.includes(f.trait)) { me.traits.push(f.trait); fx.push(`Nouveau trait : ${C.TRAITS[f.trait].label}`); } }
-  if (f.snitch) { me.jail = Math.max(0, me.jail - 3); me.heat = clamp(me.heat - 10, 0, 100); S.flags.balance = S.date; const capo = capoOf(S); if (capo && R() < .5) { opAdd(S, capo, -40); fx.push("Ton capo l'a appris"); } }
+  if (f.snitch) { me.jail = Math.max(0, me.jail - 1); me.heat = clamp(me.heat - 10, 0, 100); S.flags.balance = S.date; const capo = capoOf(S); if (capo && R() < .5) { opAdd(S, capo, -40); fx.push("Ton capo l'a appris"); } }
   if (f.silence) { me.rep = clamp(me.rep + 5, 0, 100); const capo = capoOf(S); if (capo) opAdd(S, capo, 10); }
   if (f.leaveFaction) { leaveFaction(S); fx.push("Tu quittes ta famille"); }
   return txt;
@@ -1015,17 +1399,17 @@ const SPECIAL = {
 };
 function interrogationEvent(S) { return { id: "interro", special: true, title: "L'interrogatoire", text: "Une pièce sans fenêtre, une ampoule nue, deux inspecteurs. « On sait que tu travailles pour quelqu'un. Donne-nous un nom, et tu sors ce soir. »", ids: {}, strs: {}, choices: SPECIAL.interro.choices.map((c, i) => ({ i, label: c.label, ok: true })) }; }
 function breakdownEvent(S) { return { id: "breakdown", special: true, title: "Tu craques", text: "Les mains qui tremblent, les cauchemars, la colère sans raison. Ton corps te dit stop. Il faut que ça sorte, d'une manière ou d'une autre.", ids: {}, strs: {}, choices: SPECIAL.breakdown.choices.map((c, i) => ({ i, label: c.label, ok: reqOk(S, c.req), why: reqWhy(c.req) })) }; }
-function joinFaction(S, fid, capoId) { const me = S.me; me.fid = fid; me.capo = capoId; me.rank = 1; me.weeksInRank = 0; S.flags["joined_" + fid] = S.date; carnet(S, `Ce soir, je suis entré dans ${S.factions[fid].name}. Il n'y a pas de cérémonie pour les associés : juste une poignée de main, et un regard qui dit « on te surveille ».`, "rank"); }
-function leaveFaction(S) { const me = S.me; me.fid = null; me.capo = null; me.rank = 0; me.weeksInRank = 0; }
+function joinFaction(S, fid, capoId) { const me = S.me; me.fid = fid; me.capo = capoId; me.rank = 1; me.monthsInRank = 0; S.flags["joined_" + fid] = S.date; carnet(S, `Ce soir, je suis entré dans ${S.factions[fid].name}. Il n'y a pas de cérémonie pour les associés : juste une poignée de main, et un regard qui dit « on te surveille ».`, "rank"); }
+function leaveFaction(S) { const me = S.me; me.fid = null; me.capo = null; me.rank = 0; me.monthsInRank = 0; }
 function rankUp(S) {
-  const me = S.me; me.rank++; me.weeksInRank = 0;
+  const me = S.me; me.rank++; me.monthsInRank = 0;
   const boss = bossOf(S); if (boss && me.rank === 2) opAdd(S, boss, 12);
-  if (me.rank === 2) carnet(S, `Je suis devenu ${rankLabel(S)}. ${me.fid === "ita" && me.eth === "ita" ? "Une image de saint brûlée dans mes mains, une goutte de sang sur le papier, et le serment : si je trahis, je brûlerai comme ce saint." : "Un serment devant le boss, une poignée de main, et l'enveloppe de chaque semaine."} Désormais, on ne me touche plus sans en répondre.`, "rank");
+  if (me.rank === 2) carnet(S, `Je suis devenu ${rankLabel(S)}. ${me.fid === "ita" && me.eth === "ita" ? "Une image de saint brûlée dans mes mains, une goutte de sang sur le papier, et le serment : si je trahis, je brûlerai comme ce saint." : "Un serment devant le boss, une poignée de main, et l'enveloppe de chaque mois."} Désormais, on ne me touche plus sans en répondre.`, "rank");
   if (me.rank === 3) {
     const f = myFaction(S), dist = pick([f.home].concat(CONTESTED[me.fid]));
     me.biz.push({ name: pick(["Le Chat Noir", "Chez Rosa", "Le Velvet", "Le Blue Note"]), dist, lvl: 1 });
     for (let i = 0; i < 2; i++) { const nr = npc(S, { eth: R() < .7 ? me.fid === "jew" || me.fid === "pol" || me.fid === "irl" || me.fid === "ita" ? me.fid : me.eth : me.eth, role: "recrue", fid: me.fid, sup: "me", dist, age: ri(19, 28), lvl: 7, op: 35, known: true }); me.crew.push(nr.id); }
-    carnet(S, `On m'a confié un speakeasy à ${districtName(dist)} et deux gars. Je suis ${rankLabel(S)}. Chaque mois, une part va au boss. Le reste, c'est à moi de le faire grandir.`, "rank");
+    carnet(S, `On m'a confié un speakeasy à ${districtName(dist)} et deux gars. Je suis ${rankLabel(S)}. Chaque mois, un tiers va au boss. Le reste, c'est à moi de le faire grandir.`, "rank");
     S.flags.etape1 = S.date;
   }
 }
@@ -1036,7 +1420,7 @@ function promoChecks(S) {
   if (me.rank === 0 && me.rep >= 12 && !S.w.events.some(e => e.id === "join")) {
     const capos = npcs(S).filter(p => p.role === "capo" && alive(p) && p.op >= 15);
     if (!capos.length && me.rep >= 22) { const c = resolveRole(S, "capo"); if (c) { c.op = Math.max(c.op, 15); capos.push(c); } }
-    if (capos.length && !(S.flags.joinAsked && daysSince(S, S.flags.joinAsked) < 42)) {
+    if (capos.length && !(S.flags.joinAsked && daysSince(S, S.flags.joinAsked) < 55)) {
       S.flags.joinAsked = S.date;
       const ch = capos.slice(0, 3).map(c => ({ label: `Entrer dans ${S.factions[c.fid].name}, avec ${fullName(c)}`, fx: { join: { fid: c.fid, capo: c.id } } }));
       ch.push({ label: "Rester libre encore un peu", fx: {} });
@@ -1046,15 +1430,15 @@ function promoChecks(S) {
   }
   // 1 → 2 : le serment
   const capo = capoOf(S);
-  if (me.rank === 1 && capo && me.weeksInRank >= 16 && me.rep >= 35 && capo.op >= 40 && Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8 && !(S.flags.madeAsked && daysSince(S, S.flags.madeAsked) < 56)) {
+  if (me.rank === 1 && capo && me.monthsInRank >= 4 && me.rep >= 35 && capo.op >= 40 && Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8 && !(S.flags.madeAsked && daysSince(S, S.flags.madeAsked) < 55)) {
     S.flags.madeAsked = S.date;
     S.w.events.push({ id: "made", special: true, title: me.fid === "ita" && me.eth === "ita" ? "La cérémonie" : "Le serment", text: me.fid === "ita" && me.eth === "ita" ? `${fullName(capo)} passe te prendre à minuit, sans un mot. Une arrière-salle, des bougies, le boss et ses capos autour d'une table. On te met une image de saint dans les mains, et une allumette.` : me.fid === "ita" ? `${fullName(capo)} te parle franchement : « Tu ne seras jamais affranchi, tu n'es pas Sicilien. Mais le boss veut faire de toi un associé de confiance. C'est le plus haut qu'un étranger puisse aller chez nous. »` : `${fullName(capo)} t'emmène voir le boss. « Tu as fait tes preuves. Tu veux en être, pour de bon ? »`, ids: { capo: capo.id }, strs: {}, choices: SPECIAL.made.choices.map((c, i) => ({ i, label: c.label, ok: true })) });
   }
   // 2 → 3 : ton propre coin
   const boss = bossOf(S);
-  if (me.rank === 2 && capo && me.weeksInRank >= 30 && me.rep >= 60 && capo.op >= 55 && boss && boss.op >= 20 && !(S.flags.capoAsked && daysSince(S, S.flags.capoAsked) < 56)) {
+  if (me.rank === 2 && capo && me.monthsInRank >= 7 && me.rep >= 60 && capo.op >= 55 && boss && boss.op >= 20 && !(S.flags.capoAsked && daysSince(S, S.flags.capoAsked) < 55)) {
     S.flags.capoAsked = S.date;
-    S.w.events.push({ id: "capo", special: true, title: "Ton propre coin", text: `${fullName(boss)} te reçoit dans son bureau, au-dessus d'une boulangerie. « Il me faut quelqu'un pour tenir un établissement et deux garçons. On m'a dit ton nom. Un tiers de ce que tu gagnes remonte ici. Le reste, tu le mérites. »`, ids: { capo: capo.id, boss: boss.id }, strs: {}, choices: SPECIAL.capo.choices.map((c, i) => ({ i, label: c.label, ok: true })) });
+    S.w.events.push({ id: "capo", special: true, title: "Ton propre coin", text: `${fullName(boss)} te reçoit dans son bureau, au-dessus d'une boulangerie. « Il me faut quelqu'un pour tenir un établissement et deux garçons. On m'a dit ton nom. Un tiers de ce que rapportent tes établissements remonte ici. Le reste, tu le mérites. »`, ids: { capo: capo.id, boss: boss.id }, strs: {}, choices: SPECIAL.capo.choices.map((c, i) => ({ i, label: c.label, ok: true })) });
   }
   void h;
 }
@@ -1074,74 +1458,86 @@ function answer(S, idx, ci) {
   if (ev.id !== "join" || ci < (ev.choices.length - 1)) carnet(S, `${ev.title} : ${res}`, "event");
   return { res, fx };
 }
-function me_madeText(S) { return `Te voilà ${rankLabel(S)}. Une enveloppe t'attendra chaque semaine, et ton nom pèse un peu plus lourd dans la rue.`; }
+function me_madeText(S) { return `Te voilà ${rankLabel(S)}. Une enveloppe t'attendra chaque mois, et ton nom pèse un peu plus lourd dans la rue.`; }
 
-/* ---------- Fin de semaine : le monde avance ---------- */
+/* ---------- Fin du mois : le monde avance ---------- */
 function pendingEvents(S) { return S.w.events.filter(e => e.answered == null); }
-function endWeek(S) {
+function endTurn(S) {
   if (S.over) return null;
   if (pendingEvents(S).length) return { blocked: true };
   const me = S.me, notes = [];
-  // Argent de la semaine
+  // L'argent du mois
   let inc = 0;
-  if (me.rank === 2 && !me.jail) inc += 20 + me.sk.business;
-  if (me.rank >= 3 && !me.jail) {
-    for (const b of me.biz) {
-      let g = Math.round(b.lvl * 45 * (1 + skill(S, "business") / 25) * (1 - me.heat / 200));
-      if (me.heat >= 45 && R() < me.heat / 400) { g = 0; notes.push(`Descente de police au ${b.name} : rien gagné cette semaine.`); me.heat = clamp(me.heat - 5, 0, 100); }
-      inc += g;
-    }
-    inc -= me.crew.filter(id => N(S, id) && N(S, id).alive).length * 8;
-    const trib = Math.round(Math.max(0, inc) / 3); if (trib) notes.push(`Ta part au boss : ${trib} $.`); inc -= trib;
-    me.heat = clamp(me.heat + me.biz.length, 0, 100);
+  if (me.rank === 2 && !me.jail) { const env = 70 + me.sk.business * 3; inc += env; notes.push(`L'enveloppe du mois : +${env} $.`); }
+  if (me.side.length) {
+    let s = 0; for (const x of me.side) s += me.jail ? Math.round(x.inc / 2) : x.inc;
+    inc += s; notes.push(`Tes petites affaires${me.jail ? " (tournent sans toi)" : ""} : +${s} $.`);
+    me.heat = clamp(me.heat + me.side.length, 0, 100);
+    if (R() < me.heat / 300) { const x = pick(me.side); me.side = me.side.filter(y => y !== x); notes.push(`La police a fermé une de tes affaires : ${x.name}.`); }
   }
-  const cost = me.jail ? 0 : me.rank >= 2 ? 12 : 4;
-  me.money += inc - cost; if (inc) me.stats.earned += Math.max(0, inc);
-  if (inc) notes.push(`Revenus de la semaine : ${inc > 0 ? "+" : ""}${inc} $.`);
+  if (me.rank >= 3 && !me.jail) {
+    let b = 0;
+    for (const x of me.biz) {
+      let g = Math.round(x.lvl * 150 * (1 + skill(S, "business") / 25) * (1 - me.heat / 200));
+      if (me.heat >= 45 && R() < me.heat / 300) { g = 0; notes.push(`Descente de police au ${x.name} : rien gagné ce mois-ci.`); me.heat = clamp(me.heat - 5, 0, 100); }
+      b += g;
+    }
+    const crew = me.crew.filter(id => N(S, id) && N(S, id).alive).length * 30;
+    const trib = Math.round(Math.max(0, b - crew) / 3);
+    if (b) notes.push(`Tes établissements : +${b} $. Tes gars : -${crew} $. Ta part au boss : -${trib} $.`);
+    inc += b - crew - trib;
+    me.heat = clamp(me.heat + me.biz.length * 2, 0, 100);
+  }
+  const cost = me.jail ? 0 : me.rank >= 2 ? 45 : me.rank === 1 ? 25 : 12;
+  me.money += inc - cost; if (inc > 0) me.stats.earned += inc;
+  if (cost) notes.push(`Ta vie ce mois-ci (loyer, habits, tournées) : -${cost} $.`);
   // Corps et tête
-  me.health = clamp(me.health + (me.jail ? 2 : 5), 0, 100);
-  me.heat = clamp(me.heat - (me.jail ? 5 : 4), 0, 100);
-  if (me.heat >= 50) me.stress = clamp(me.stress + 2, 0, 100);
-  if (me.money < 0) { me.stress = clamp(me.stress + 4, 0, 100); notes.push("Tu as des dettes. Ça ronge."); }
-  if (me.traits.includes("buveur")) { me.stress = clamp(me.stress - 3, 0, 100); if (R() < .1) me.health = clamp(me.health - 4, 0, 100); }
-  me.weeksInRank++;
-  if (me.jail) { me.jail--; if (!me.jail) { notes.push("Tu sors de prison. L'air de la rue n'a jamais été aussi bon."); carnet(S, "Libéré. Les portes de la prison se referment derrière moi. Quelqu'un m'attend de l'autre côté de la rue : c'est bon signe, ou très mauvais."); } }
+  me.health = clamp(me.health + (me.jail ? 8 : 15), 0, 100);
+  me.heat = clamp(me.heat - (me.jail ? 14 : 10) - (S.flags.echevinAmi ? 3 : 0), 0, 100);
+  if (me.heat >= 50) me.stress = clamp(me.stress + 5, 0, 100);
+  if (me.money < 0) { me.stress = clamp(me.stress + 10, 0, 100); notes.push("Tu as des dettes. Ça ronge."); }
+  if (me.traits.includes("buveur")) { me.stress = clamp(me.stress - 6, 0, 100); if (R() < .25) me.health = clamp(me.health - 6, 0, 100); }
+  me.monthsInRank++;
+  if (me.jail && me.jailT !== S.turn) { me.jail--; if (!me.jail) { notes.push("Tu sors de prison. L'air de la rue n'a jamais été aussi bon."); carnet(S, "Libéré. Les portes de la prison se referment derrière moi. Quelqu'un m'attend de l'autre côté de la rue : c'est bon signe, ou très mauvais."); } }
+  // Les grands coups qu'on laisse traîner finissent par filer.
+  for (const ch of S.chains.slice()) if (ch.moved !== S.turn) { ch.idle = (ch.idle || 0) + 1; if (ch.idle >= 2) { endChain(S, ch); notes.push(`L'occasion est passée : ${ch.title || chainDef(ch.id).title}.`); } }
   // L'opinion revient doucement vers zéro, sauf en famille
-  for (const p of npcs(S)) if (p.known && GROUP[p.role] !== "proches" && Math.abs(p.op) > 15 && R() < .25) p.op += p.op > 0 ? -1 : 1;
+  for (const p of npcs(S)) if (p.known && GROUP[p.role] !== "proches" && Math.abs(p.op) > 15 && R() < .6) p.op += p.op > 0 ? -1 : 1;
   const news = worldTick(S);
-  // Journal de la semaine
-  const issue = { date: S.date, week: S.week, une: S.w.headline || news.shift() || { title: pick(C.NEWS.city).replace("{n}", ri(1, 3)) }, items: news.slice(0, 4), rumors: rumors(S), mine: S.w.results.map(r => ({ title: r.title, grade: r.grade })), notes };
-  S.journal.unshift(issue); if (S.journal.length > 60) S.journal.length = 60;
+  // Le journal du mois
+  const issue = { date: S.date, turn: S.turn, une: S.w.headline || news.shift() || { title: pick(C.NEWS.city).replace("{n}", ri(1, 3)) }, items: news.slice(0, 6), rumors: rumors(S), mine: S.w.results.map(r => ({ title: r.title, grade: r.grade })), notes };
+  S.journal.unshift(issue); if (S.journal.length > 36) S.journal.length = 36;
   // Mort ?
   if (me.health <= 0) { S.over = { date: S.date, why: "Tes blessures ont eu raison de toi." }; carnet(S, "Fin.", "rank"); return { issue, over: S.over }; }
-  newWeek(S);
+  newTurn(S);
   return { issue };
 }
 function worldTick(S) {
   const out = [], me = S.me, list = npcs(S);
   const fac = () => pick(Object.keys(S.factions)), dist = () => pick(Object.keys(C.DISTRICTS));
   const say = (cat, ctx) => { const t = pick(C.NEWS[cat]); out.push({ title: t.replace(/\{(\w+)\}/g, (m, k) => ctx[k] != null ? ctx[k] : m), cat }); };
-  // Descentes
-  if (R() < .4) { const d = dist(); say("raid", { q: districtName(d), n: ri(2, 14) }); if (me.fid && DIST_FACTIONS[d].includes(me.fid)) me.heat = clamp(me.heat + 1, 0, 100); }
-  // Règlements de comptes : un membre d'une famille tombe
-  if (R() < .17) {
-    const victims = list.filter(p => p.alive && !p.jail && p.fid && ["soldat", "associe", "capo"].includes(p.role) && (p.role !== "capo" || R() < .25));
-    const v = pick(victims);
-    if (v) {
-      v.alive = false; v.deadDate = S.date;
-      say("kill", { v: fullName(v), q: districtName(v.dist) });
-      if (v.known && v.op >= 30) { S.flags.ami_mort = S.date; S.flags.deadName = fullName(v); me.stress = clamp(me.stress + 8, 0, 100); }
-      if (v.id === me.capo) newCapoFor(S, v);
-      refill(S, v);
+  for (const p of list) if (p.jail && p.alive) p.jail--;
+  // Un mois, c'est trois ou quatre semaines de vie de la ville.
+  for (let i = 0; i < 3; i++) {
+    if (R() < .35) { const d = dist(); say("raid", { q: districtName(d), n: ri(2, 14) }); if (me.fid && DIST_FACTIONS[d].includes(me.fid)) me.heat = clamp(me.heat + 1, 0, 100); }
+    // Règlements de comptes : un membre d'une famille tombe
+    if (R() < .12) {
+      const v = pick(list.filter(p => p.alive && !p.jail && p.fid && ["soldat", "associe", "capo"].includes(p.role) && (p.role !== "capo" || R() < .25)));
+      if (v) {
+        v.alive = false; v.deadDate = S.date;
+        say("kill", { v: fullName(v), q: districtName(v.dist) });
+        if (v.known && v.op >= 30) { S.flags.ami_mort = S.date; S.flags.deadName = fullName(v); me.stress = clamp(me.stress + 8, 0, 100); }
+        if (v.id === me.capo) newCapoFor(S, v);
+        refill(S, v);
+      }
     }
+    // Arrestations
+    if (R() < .1) { const v = pick(list.filter(p => p.alive && !p.jail && p.fid && ["soldat", "capo", "associe"].includes(p.role))); if (v) { v.jail = ri(3, 10); say("arrest", { v: fullName(v) }); if (v.id === me.capo) newCapoFor(S, v); } }
+    // Guerre, politique, ville
+    if (R() < .12) { const f1 = fac(); const f2 = pick(Object.keys(S.factions).filter(x => x !== f1)); say("war", { f1: S.factions[f1].name, f2: S.factions[f2].name, q: districtName(dist()) }); }
+    if (R() < .2) { const p = pick(list.filter(x => ["echevin", "maire", "juge"].includes(x.role))); if (p) say("politics", { p: `${p.first} ${p.last}`, q: districtName(dist()) }); }
+    if (R() < .25) say("city", { n: ri(1, 3) });
   }
-  // Arrestations
-  if (R() < .12) { const v = pick(list.filter(p => p.alive && !p.jail && p.fid && ["soldat", "capo", "associe"].includes(p.role))); if (v) { v.jail = ri(10, 40); say("arrest", { v: fullName(v) }); if (v.id === me.capo) newCapoFor(S, v); } }
-  for (const p of list) if (p.jail && p.alive) { p.jail--; }
-  // Guerre, politique, ville
-  if (R() < .14) { const f1 = fac(); const f2 = pick(Object.keys(S.factions).filter(x => x !== f1)); say("war", { f1: S.factions[f1].name, f2: S.factions[f2].name, q: districtName(pick(Object.keys(C.DISTRICTS))) }); }
-  if (R() < .3) { const p = pick(list.filter(x => ["echevin", "maire", "juge"].includes(x.role))); if (p) say("politics", { p: `${p.first} ${p.last}`, q: districtName(dist()) }); }
-  if (R() < .4) say("city", { n: ri(1, 3) });
   return out;
 }
 function refill(S, v) {
@@ -1168,15 +1564,29 @@ function rumors(S) {
 }
 
 // Après chargement d'une sauvegarde : reprendre la numérotation des personnages.
-function restore(S) { SEQ = Math.max(0, ...Object.keys(S.npcs).map(id => Number(id.slice(1)) || 0)); return S; }
+function restore(S) {
+  SEQ = Math.max(0, ...Object.keys(S.npcs).map(id => Number(id.slice(1)) || 0));
+  // Anciennes sauvegardes (une semaine par tour) : on passe au mois.
+  if (!S.v || S.v < 2) {
+    const me = S.me;
+    S.v = 2; S.turn = Math.round((S.week || 0) / 4.33); S.date = S.date.slice(0, 8) + "01"; delete S.week;
+    me.monthsInRank = Math.round((me.weeksInRank || 0) / 4.33); delete me.weeksInRank;
+    me.jail = Math.ceil((me.jail || 0) / 4); me.side = me.side || []; S.chains = S.chains || [];
+    for (const p of Object.values(S.npcs)) if (p.jail) p.jail = Math.ceil(p.jail / 4);
+    const ev = S.w ? S.w.events : [];
+    newTurn(S, true); S.w.events = ev.concat(S.w.events.filter(e => !ev.some(x => x.id === e.id)));
+  }
+  S.chains = S.chains || []; S.me.side = S.me.side || [];
+  return S;
+}
 
 /* ---------- Résumé ---------- */
 function summary(S) {
   const me = S.me;
-  return { weeks: S.week, years: (S.week / 52).toFixed(1), rank: rankLabel(S), money: me.money, rep: me.rep, stats: me.stats, friends: npcs(S).filter(p => p.alive && p.known && p.op >= 40).length, enemies: npcs(S).filter(p => p.alive && p.known && p.op <= -30).length };
+  return { months: S.turn, years: (S.turn / 12).toFixed(1), rank: rankLabel(S), money: me.money, rep: me.rep, stats: me.stats, friends: npcs(S).filter(p => p.alive && p.known && p.op >= 40).length, enemies: npcs(S).filter(p => p.alive && p.known && p.op <= -30).length };
 }
 
-const API = { C, fill, deName, restore, newGame, newWeek, endWeek, doMission, doTalk, doSelf, answer, chance, chanceLabel, missionCtx, canTalk, canSelf, giftCost, avocatCost, TALKS, SELF, skill, xpNeed, rankLabel, fullName, myFaction, capoOf, bossOf, ROLE_LABEL, GROUP, DIST_FACTIONS, districtName, fmtDate, pendingEvents, summary, bestBranch, N };
+const API = { C, fill, deName, restore, newGame, newTurn, endTurn, endWeek: endTurn, apFor, missionDef, missionTitle, canMission, chainDef, GIVER_LABEL, fmtMonth, doMission, doTalk, doSelf, answer, chance, chanceLabel, missionCtx, canTalk, canSelf, giftCost, avocatCost, TALKS, SELF, skill, xpNeed, rankLabel, fullName, myFaction, capoOf, bossOf, ROLE_LABEL, GROUP, DIST_FACTIONS, districtName, fmtDate, pendingEvents, summary, bestBranch, N };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else root.SW = API;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1190,6 +1600,7 @@ const ui = { view: "week", net: "all", issue: 0, start: null, report: null, pers
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const md = s => esc(s).replace(/\*(.+?)\*/g, "<i>$1</i>");
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
 function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
@@ -1226,14 +1637,14 @@ function portrait(p, big, isMe) {
 }
 
 /* ---------- Coquille ---------- */
-const NAV = [["week", "La semaine"], ["journal", "Le journal"], ["net", "Le réseau"], ["me", "Moi"], ["carnet", "Le carnet"], ["city", "La ville"], ["options", "Options"]];
-const BNAV = [["week", "Semaine"], ["journal", "Journal"], ["net", "Réseau"], ["me", "Moi"], ["more", "Plus"]];
+const NAV = [["week", "Le mois"], ["journal", "Le journal"], ["net", "Le réseau"], ["me", "Moi"], ["carnet", "Le carnet"], ["city", "La ville"], ["options", "Options"]];
+const BNAV = [["week", "Mois"], ["journal", "Journal"], ["net", "Réseau"], ["me", "Moi"], ["more", "Plus"]];
 function gauge(label, v, cls, title) { return `<span class="g ${cls || ""}" title="${esc(title || label)}">${label} <b>${v}</b></span>`; }
 function shell(body) {
   const me = S.me, pend = E.pendingEvents(S).length;
   return `<header class="top">
       <span class="brand">Sang <em>&amp;</em> Whisky</span>
-      <span class="when">Semaine du ${esc(E.fmtDate(S.date))}</span>
+      <span class="when">${esc(cap(E.fmtMonth(S.date)))}</span>
       <div class="gauges">
         ${gauge("$", me.money, me.money < 0 ? "bad" : "", "Ton argent")}
         ${gauge("Respect", me.rep, "", "Ta réputation dans la rue (0 à 100)")}
@@ -1241,7 +1652,7 @@ function shell(body) {
         ${gauge("Stress", me.stress, me.stress >= 75 ? "bad" : me.stress >= 50 ? "warn" : "", "À 100, tu craques")}
         ${gauge("Santé", me.health, me.health <= 40 ? "bad" : me.health <= 65 ? "warn" : "", "À 0, c'est la fin")}
       </div>
-      <button class="endw" data-act="endWeek" ${pend || S.over ? "disabled" : ""} title="${pend ? "Réponds d'abord aux événements" : "Passer à la semaine suivante"}">Finir la semaine</button>
+      <button class="endw" data-act="endWeek" ${pend || S.over ? "disabled" : ""} title="${pend ? "Réponds d'abord aux événements" : "Passer au mois suivant"}">Finir le mois</button>
     </header>
     <nav class="nav" aria-label="Menu">${NAV.map(([v, l]) => `<button data-act="nav" data-v="${v}" aria-current="${ui.view === v}">${l}${v === "week" && pend ? `<span class="n">${pend}</span>` : ""}</button>`).join("")}</nav>
     <main class="main">${body}</main>
@@ -1262,17 +1673,24 @@ function renderOv() {
   else if (ui.person) ov.innerHTML = vPerson(E.N(S, ui.person));
   else ov.innerHTML = "";
 }
-function vMore() { return `<div class="secth"><h2>Plus</h2></div><div class="grid">${[["carnet", "Le carnet", "Toute ton histoire, semaine après semaine."], ["city", "La ville", "Les quartiers et les familles."], ["options", "Options", "Sauvegarde, nouvelle partie."]].map(([v, l, d]) => `<button class="self" data-act="nav" data-v="${v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
+function vMore() { return `<div class="secth"><h2>Plus</h2></div><div class="grid">${[["carnet", "Le carnet", "Toute ton histoire, mois après mois."], ["city", "La ville", "Les quartiers et les familles."], ["options", "Options", "Sauvegarde, nouvelle partie."]].map(([v, l, d]) => `<button class="self" data-act="nav" data-v="${v}"><b>${l}</b><small>${d}</small></button>`).join("")}</div>`; }
 
-/* ---------- La semaine ---------- */
+/* ---------- Le mois ---------- */
+const GROUP_ORDER = ["chain", "capo", "boss", "rue", "famille", "rival", "flic", "presse", "politique", "soi"];
+function groupHead(k) {
+  const r = S.me.rank;
+  const t = k === "capo" && r === 0 ? "Les hommes des familles" : E.GIVER_LABEL[k];
+  const sub = { chain: "une étape par mois ; chaque étape réussie rend la dernière plus facile", capo: r === 0 ? "faire tes preuves auprès de ceux qui recrutent" : "il garde 30 % de ce que tu gagnes, mais c'est lui qui te fait monter", boss: "pas de part à donner, mais pas le droit à l'erreur", rue: "les gens du quartier ont aussi leurs problèmes", famille: "ceux qui comptent sur toi", rival: r === 0 ? "une autre famille te met à l'essai" : "mieux payé, mais ton capo n'aimera pas l'apprendre", flic: "la police aussi a besoin d'amis", presse: "une main lave l'autre", politique: "les élus aussi ont besoin de bras", soi: "tout est pour toi, les risques aussi" }[k];
+  return `<div class="secth sub"><h3>${esc(t)}</h3><span>${esc(sub)}</span></div>`;
+}
 function vWeek() {
   const w = S.w, me = S.me;
   const pend = E.pendingEvents(S);
-  let h = `<div class="row wrap" style="margin-bottom:6px"><div class="ap">${me.jail ? "En prison · " : ""}Actions cette semaine : ${Array.from({ length: E.newWeek ? (me.jail ? 1 : me.rank >= 3 ? 3 : 2) : 2 }, (_, i) => `<i class="${i < w.ap ? "on" : ""}"></i>`).join("")}</div>
+  let h = `<div class="row wrap" style="margin-bottom:6px"><div class="ap">${me.jail ? "En prison · " : ""}Actions ce mois-ci : ${Array.from({ length: w.apMax || E.apFor(S) }, (_, i) => `<i class="${i < w.ap ? "on" : ""}"></i>`).join("")}</div>
     <span class="right lab" style="color:#a99d84">${esc(E.rankLabel(S))}${E.myFaction(S) ? ` · ${esc(E.myFaction(S).name)}` : ""}</span></div>`;
   // Événements
   if (w.events.length) {
-    h += `<div class="secth"><h2>Cette semaine, il se passe quelque chose</h2></div><div class="grid">`;
+    h += `<div class="secth"><h2>Ce mois-ci, il se passe quelque chose</h2></div><div class="grid">`;
     w.events.forEach((ev, i) => {
       h += `<article class="paper pp event"><h3>${esc(ev.title)}</h3><div class="txt">${md(ev.text)}</div>
         ${ev.answered == null ? `<div class="choices">${ev.choices.map(c => `<button class="choice" data-act="answer" data-i="${i}" data-c="${c.i}" ${c.ok ? "" : "disabled"}>${esc(c.label)}${c.why ? `<small>${esc(c.why)}</small>` : ""}</button>`).join("")}</div>`
@@ -1282,26 +1700,39 @@ function vWeek() {
     h += `</div>`;
   }
   if (me.jail) {
-    h += `<div class="secth"><h2>Derrière les barreaux</h2><span>encore ${me.jail} semaine${me.jail > 1 ? "s" : ""}</span></div><div class="selfs">${["tenir", "contacts", "avocat"].map(k => selfBtn(k)).join("")}</div>`;
+    h += `<div class="secth"><h2>Derrière les barreaux</h2><span>encore ${me.jail} mois</span></div><div class="selfs">${["tenir", "contacts", "avocat"].map(k => selfBtn(k)).join("")}</div>`;
   } else {
-    // Missions
-    h += `<div class="secth"><h2>${me.rank === 0 ? "Les petits boulots de la rue" : "Le travail"}</h2><span>${me.rank === 0 ? "on te paie à la tâche" : `de la part de ${esc(E.capoOf(S) ? E.fullName(E.capoOf(S)) : "ta famille")}`}</span></div>`;
-    h += `<div class="grid g3">${w.missions.map((inst, i) => missionCard(inst, i)).join("") || '<div class="paper pp">Rien pour toi cette semaine.</div>'}</div>`;
+    // Le travail, rangé par donneur d'ordres
+    const left = w.missions.filter(x => !x.done).length;
+    h += `<div class="secth"><h2>${me.rank === 0 ? "Les petits boulots de la rue" : "Le travail"}</h2><span>${left} proposition${left > 1 ? "s" : ""} ce mois-ci · chacune ne se fait qu'une fois</span></div>`;
+    const groups = {};
+    w.missions.forEach((inst, i) => { const k = inst.chain ? "chain" : inst.from || "capo"; (groups[k] = groups[k] || []).push(i); });
+    let any = false;
+    if (groups.chain) { any = true; h += groupHead("chain") + `<div class="grid g3">${groups.chain.map(i => missionCard(w.missions[i], i)).join("")}</div>`; }
+    const rest = GROUP_ORDER.slice(1).flatMap(k => groups[k] || []);
+    if (rest.length) { any = true; h += (groups.chain ? `<div class="secth sub"><h3>Le reste du travail</h3><span>chaque carte dit qui te le demande</span></div>` : "") + `<div class="grid g3">${rest.map(i => missionCard(w.missions[i], i)).join("")}</div>`; }
+    if (!any) h += '<div class="paper pp">Rien pour toi ce mois-ci.</div>';
     // Actions personnelles
-    h += `<div class="secth"><h2>Pour toi</h2><span>s'entraîner, souffler, voir les siens</span></div><div class="selfs">${["boxe", "bookmaker", "cercle", "repos", "famille", "profil"].map(k => selfBtn(k)).join("")}</div>
+    h += `<div class="secth"><h2>Pour toi</h2><span>s'entraîner, souffler, voir les tiens</span></div><div class="selfs">${["boxe", "bookmaker", "cercle", "repos", "famille", "profil"].map(k => selfBtn(k)).join("")}</div>
       <p class="dim" style="margin-top:10px;color:#a99d84">Pour voir quelqu'un (boire un verre, faire un cadeau, rendre un service), va dans <button class="btn" style="color:#e8dcc0;border-color:#a99d84;padding:3px 8px" data-act="nav" data-v="net">Le réseau</button>.</p>`;
   }
   if (w.results.length) h += `<div class="secth"><h2>Ce que tu as fait</h2></div><div class="paper pp done-list">${w.results.map((r, i) => `<div class="rec g${r.grade}"><b>${esc(r.title)}</b>${r.approach ? ` <span class="dim">· ${esc(r.approach)}</span>` : ""}<div class="typed" style="font-size:14px">${esc(r.text)}</div><button class="btn" style="margin-top:6px;padding:3px 8px;font-size:12px" data-act="showRes" data-i="${i}">Relire</button></div>`).join("")}</div>`;
-  if (!pend.length && w.ap <= 0) h += `<div class="paper pp" style="margin-top:16px;text-align:center"><p>Ta semaine est faite.</p><button class="btn pri" data-act="endWeek">Finir la semaine et lire le journal</button></div>`;
+  if (!pend.length && w.ap <= 0) h += `<div class="paper pp" style="margin-top:16px;text-align:center"><p>Ton mois est fait.</p><button class="btn pri" data-act="endWeek">Finir le mois et lire le journal</button></div>`;
   return h;
 }
+function whoLabel(k) { return k === "capo" && S.me.rank === 0 ? "Une famille" : E.GIVER_LABEL[k]; }
+function pname(p) { return p.key && (E.GROUP[p.role] === "proches" || p.key === "oncle") && p.tag ? `${p.tag} (${p.first})` : E.fullName(p); }
 function missionCard(inst, i) {
-  const { m, ctx } = E.missionCtx(S, inst), w = S.w;
+  const { m, ctx } = E.missionCtx(S, inst);
   const fill = s => E.fill(s, ctx);
-  return `<article class="paper pp mission ${inst.done ? "done" : ""}">
-    <div class="where">${esc(E.districtName(inst.dist))}${inst.done ? " · fait" : ""}</div>
-    <h3>${esc(m.title)}</h3><p>${esc(fill(m.desc))}</p>
-    <div class="apps">${m.app.map((a, j) => { const p = E.chance(S, inst, a), [lb, cl] = E.chanceLabel(p); return `<button class="app" data-act="mission" data-i="${i}" data-a="${j}" ${inst.done || w.ap <= 0 || E.pendingEvents(S).length ? "disabled" : ""}><b>${esc(a.label)}</b><small>${C.BRANCHES[a.k].label} ${E.skill(S, a.k)} contre ${inst.diff}</small><span class="chip ${cl}">${lb}</span></button>`; }).join("")}</div>
+  const g = inst.gid && E.N(S, inst.gid), off = !E.canMission(S, inst) || E.pendingEvents(S).length;
+  const steps = inst.chain ? `<div class="steps" aria-label="Étape ${inst.step + 1} sur ${m.nsteps}">${Array.from({ length: m.nsteps }, (_, k) => `<i class="${k < inst.step ? "on" : k === inst.step ? "now" : ""}"></i>`).join("")}</div><div class="lab">${esc(fill(m.chainTitle))} · étape ${inst.step + 1} sur ${m.nsteps}</div>` : "";
+  const giver = g ? (() => { const [t, c] = OPTXT(g.op); return `<div class="giver">De la part de <button data-act="person" data-id="${g.id}">${esc(pname(g))}</button>${inst.from === "rival" && inst.giver ? `<span class="dim">· ${esc(S.factions[inst.giver].name)}</span>` : ""}<span class="chip ${c}">${t}</span></div>`; })() : "";
+  const prep = inst.chain && m.last && inst.prep ? `<div class="cost" style="color:${inst.prep > 0 ? "var(--ok)" : "var(--blood)"}">Préparation : ${inst.prep > 0 ? "le coup sera plus facile" : "les étapes ratées compliquent tout"}</div>` : "";
+  return `<article class="paper pp mission ${inst.done ? "done" : ""} ${inst.chain ? "chain" : ""}">
+    <div class="where">${inst.chain ? "" : `${esc(whoLabel(inst.from))} · `}${esc(E.districtName(inst.dist))}${inst.done ? " · fait" : ""}</div>${steps}
+    <h3>${esc(fill(m.title))}</h3>${giver}<p>${md(fill(m.desc))}</p>${m.cost ? `<div class="cost">Mise de départ : ${m.cost} $${S.me.money < m.cost ? " (tu ne l'as pas)" : ""}</div>` : ""}${prep}
+    <div class="apps">${m.app.map((a, j) => { const p = E.chance(S, inst, a), [lb, cl] = E.chanceLabel(p); return `<button class="app" data-act="mission" data-i="${i}" data-a="${j}" ${off ? "disabled" : ""}><b>${esc(a.label)}</b><small>${C.BRANCHES[a.k].label} ${E.skill(S, a.k)} contre ${inst.diff}</small><span class="chip ${cl}">${lb}</span></button>`; }).join("")}</div>
   </article>`;
 }
 function selfBtn(k) {
@@ -1312,7 +1743,7 @@ function selfBtn(k) {
 function vReport(r) {
   const st = ["Catastrophe", "Raté", "Réussi", "Coup de maître"][r.grade];
   return `<div class="ov" data-act="closeRep" data-self="1"><article class="paper pp report" role="dialog" aria-label="Rapport">
-    <div class="row"><div class="lab">${esc(r.title)}</div>${r.title && r.approach != null ? "" : ""}<span class="right stamp g${r.grade}">${st}</span></div>
+    <div class="row"><div class="lab">${esc(r.title)}${r.chain ? ` · étape ${r.chain.step} sur ${r.chain.of}` : ""}</div><span class="right stamp g${r.grade}">${st}</span></div>
     ${r.approach ? `<div class="dim" style="margin-top:4px">${esc(r.approach)}${r.chance ? ` · tu le sentais « ${esc(r.chance)} »` : ""}</div>` : ""}
     <p class="typed" style="margin-top:12px;font-size:16px">${esc(r.text)}</p>
     ${r.after ? `<p class="typed" style="color:var(--blood)">${esc(r.after)}</p>` : ""}
@@ -1324,22 +1755,22 @@ function vReport(r) {
 
 /* ---------- Journal ---------- */
 function vJournal() {
-  if (!S.journal.length) return `<div class="paper pp news"><div class="mast"><h1>Le Lakeport Herald</h1></div><p style="margin-top:14px">Le premier numéro sortira à la fin de ta première semaine.</p></div>`;
+  if (!S.journal.length) return `<div class="paper pp news"><div class="mast"><h1>Le Lakeport Herald</h1></div><p style="margin-top:14px">Le premier numéro sortira à la fin de ton premier mois.</p></div>`;
   const i = Math.min(ui.issue, S.journal.length - 1), is = S.journal[i];
-  return `<div class="archive">${S.journal.slice(0, 16).map((x, k) => `<button data-act="issue" data-i="${k}" aria-current="${k === i}">${esc(E.fmtDate(x.date))}</button>`).join("")}</div>
+  return `<div class="archive">${S.journal.slice(0, 16).map((x, k) => `<button data-act="issue" data-i="${k}" aria-current="${k === i}">${esc(E.fmtMonth(x.date))}</button>`).join("")}</div>
     <article class="paper news">
-      <div class="mast"><h1>Le Lakeport Herald</h1><div class="sub"><span>Édition du ${esc(E.fmtDate(is.date))}</span><span>Le quotidien honnête d'une ville qui ne l'est pas</span><span>Deux cents</span></div></div>
+      <div class="mast"><h1>Le Lakeport Herald</h1><div class="sub"><span>Édition de ${esc(E.fmtMonth(is.date))}</span><span>Le quotidien honnête d'une ville qui ne l'est pas</span><span>Deux cents</span></div></div>
       <h2 class="une">${esc(is.une.title)}</h2>
       <div class="cols">
         ${is.items.map(x => `<div><h4>${esc(x.title)}</h4><p class="dim" style="margin:0;font-size:13.5px">${esc(newsBody(x))}</p></div>`).join("")}
         ${is.rumors.length ? `<div><h4>Les échos du Levee</h4>${is.rumors.map(r => `<p class="echo" style="margin:0 0 6px">${esc(r)}</p>`).join("")}</div>` : ""}
-        ${is.mine.length || is.notes.length ? `<div class="mine"><h4>Ta semaine</h4>${is.mine.map(m => `<p style="margin:0 0 4px">${["✗", "✗", "✓", "✓"][m.grade]} ${esc(m.title)}</p>`).join("")}${is.notes.map(n => `<p class="dim" style="margin:0;font-size:13px">${esc(n)}</p>`).join("")}</div>` : ""}
+        ${is.mine.length || is.notes.length ? `<div class="mine"><h4>Ton mois</h4>${is.mine.map(m => `<p style="margin:0 0 4px">${["✗", "✗", "✓", "✓"][m.grade]} ${esc(m.title)}</p>`).join("")}${is.notes.map(n => `<p class="dim" style="margin:0;font-size:13px">${esc(n)}</p>`).join("")}</div>` : ""}
       </div>
     </article>
-    ${i === 0 ? `<div class="row" style="margin-top:16px"><button class="endw right" data-act="nav" data-v="week">Commencer la semaine${E.pendingEvents(S).length ? ` (${E.pendingEvents(S).length} événement${E.pendingEvents(S).length > 1 ? "s" : ""})` : ""}</button></div>` : ""}`;
+    ${i === 0 ? `<div class="row" style="margin-top:16px"><button class="endw right" data-act="nav" data-v="week">Commencer le mois${E.pendingEvents(S).length ? ` (${E.pendingEvents(S).length} événement${E.pendingEvents(S).length > 1 ? "s" : ""})` : ""}</button></div>` : ""}`;
 }
 function newsBody(x) {
-  return { raid: "Les agents ont agi sur renseignement. Le propriétaire de l'établissement reste introuvable.", kill: "La police n'a procédé à aucune arrestation. Les témoins, nombreux, n'ont « rien vu ».", arrest: "L'intéressé a été conduit au commissariat central. Son avocat dénonce un « acharnement ».", politics: "Interrogé par notre journal, le cabinet du maire n'a pas souhaité commenter.", city: "Les habitants s'interrogent, comme chaque semaine, sur l'avenir de la Prohibition.", war: "Les autorités promettent une réponse « ferme ». Les familles, elles, ne promettent rien.", promo: "Nos sources restent prudentes." }[x.cat] || "";
+  return { raid: "Les agents ont agi sur renseignement. Le propriétaire de l'établissement reste introuvable.", kill: "La police n'a procédé à aucune arrestation. Les témoins, nombreux, n'ont « rien vu ».", arrest: "L'intéressé a été conduit au commissariat central. Son avocat dénonce un « acharnement ».", politics: "Interrogé par notre journal, le cabinet du maire n'a pas souhaité commenter.", city: "Les habitants s'interrogent, comme chaque mois, sur l'avenir de la Prohibition.", war: "Les autorités promettent une réponse « ferme ». Les familles, elles, ne promettent rien.", promo: "Nos sources restent prudentes." }[x.cat] || "";
 }
 
 /* ---------- Réseau ---------- */
@@ -1365,8 +1796,8 @@ function personCard(p) {
   return `<article class="paper person"><button data-act="person" data-id="${p.id}" style="padding:0;border:0;background:none" aria-label="Voir ${esc(p.first)}">${portrait(p)}</button>
     <div><h4>${esc(E.fullName(p))}</h4><div class="role">${roleLine(p)}</div>
       <div class="opbar"><i style="${p.op >= 0 ? `left:50%;width:${p.op / 2}%` : `left:${50 + p.op / 2}%;width:${-p.op / 2}%`};background:${p.op >= 0 ? "var(--ok)" : "var(--blood)"}"></i></div>
-      <div class="row"><span class="chip ${c}">${t} (${p.op > 0 ? "+" : ""}${p.op})</span>${w.talked[p.id] ? '<span class="chip">vu cette semaine</span>' : ""}</div>
-      <div class="talks">${Object.entries(E.TALKS).map(([k, x]) => can(k) ? `<button class="btn" data-act="talk" data-id="${p.id}" data-k="${k}" title="${esc(x.desc)}">${esc(x.label)}${k === "cadeau" ? ` (${E.giftCost(S)} $)` : k === "verre" ? " (2 $)" : ""}</button>` : "").join("")}</div>
+      <div class="row"><span class="chip ${c}">${t} (${p.op > 0 ? "+" : ""}${p.op})</span>${w.talked[p.id] ? '<span class="chip">vu ce mois-ci</span>' : ""}</div>
+      <div class="talks">${Object.entries(E.TALKS).map(([k, x]) => can(k) ? `<button class="btn" data-act="talk" data-id="${p.id}" data-k="${k}" title="${esc(x.desc)}">${esc(x.label)}${k === "cadeau" ? ` (${E.giftCost(S)} $)` : k === "verre" ? " (3 $)" : ""}</button>` : "").join("")}</div>
     </div></article>`;
 }
 function vPerson(p) {
@@ -1400,10 +1831,12 @@ function vMe() {
       <article class="paper pp"><div class="lab">Ton état</div>
         <p style="margin:6px 0">Stress ${me.stress}/100 : ${me.stress >= 75 ? "tu es au bord de craquer." : me.stress >= 50 ? "tu dors mal." : "ça va."} Agir contre ton caractère te stresse, souffler et voir ta famille te soulage. À 100, tu craques.</p>
         <p style="margin:6px 0">Police ${me.heat}/100 : ${me.heat >= 60 ? "ils te suivent partout." : me.heat >= 35 ? "ton nom circule au commissariat." : "on t'ignore encore."} Plus elle est haute, plus tu risques l'arrestation et les descentes.</p>
-        <p style="margin:6px 0">Santé ${me.health}/100. Elle revient doucement chaque semaine.</p></article>
+        <p style="margin:6px 0">Santé ${me.health}/100. Elle revient doucement chaque mois.</p></article>
       <article class="paper pp"><div class="lab">Ton parcours</div>
-        <p style="margin:6px 0">${st.missions} coups, dont ${st.great} coups de maître et ${st.bad} catastrophes. ${st.arrests} arrestation${st.arrests > 1 ? "s" : ""}, ${st.wounds} blessure${st.wounds > 1 ? "s" : ""}. ${st.earned} $ gagnés en tout.</p>
+        <p style="margin:6px 0">${st.missions} coups, dont ${st.great} coups de maître et ${st.bad} catastrophes${st.coups ? `, et ${st.coups} grand${st.coups > 1 ? "s" : ""} coup${st.coups > 1 ? "s" : ""} mené${st.coups > 1 ? "s" : ""} jusqu'au bout` : ""}. ${st.arrests} arrestation${st.arrests > 1 ? "s" : ""}, ${st.wounds} blessure${st.wounds > 1 ? "s" : ""}. ${st.earned} $ gagnés en tout.</p>
         ${me.biz.length ? `<div class="lab" style="margin-top:8px">Tes affaires</div>${me.biz.map(b => `<span class="chip">${esc(b.name)}, ${esc(E.districtName(b.dist))}</span>`).join("")}` : ""}
+        ${me.side.length ? `<div class="lab" style="margin-top:8px">Tes petites affaires</div>${me.side.map(b => `<span class="chip good">${esc(b.name)} · +${b.inc} $ par mois</span>`).join("")}` : ""}
+        ${S.chains.length ? `<div class="lab" style="margin-top:8px">Tes grands coups en cours</div>${S.chains.map(c => `<span class="chip">${esc(c.title || E.chainDef(c.id).title)} · étape ${c.step + 1} sur ${E.chainDef(c.id).steps.length}</span>`).join("")}` : ""}
         ${me.crew.length ? `<div class="lab" style="margin-top:8px">Ton équipe</div>${me.crew.map(id => E.N(S, id)).filter(p => p && p.alive).map(p => `<span class="chip">${esc(p.first)} ${esc(p.last)}</span>`).join("")}` : ""}
         ${nextGoal()}</article>
     </div></div>`;
@@ -1414,8 +1847,8 @@ function nextGoal() {
   const line = (ok, t) => `<div style="font-size:13.5px">${ok ? "✓" : "○"} ${esc(t)}</div>`;
   let h = `<div class="lab" style="margin-top:12px">Pour monter</div>`;
   if (me.rank === 0) h += line(me.rep >= 12, `Respect 12 (tu as ${me.rep})`) + line(false, "Qu'un capo te remarque : fais du bon travail dans la rue, ou va boire un verre avec lui");
-  else if (me.rank === 1) h += line(me.weeksInRank >= 16, `16 semaines comme associé (${me.weeksInRank})`) + line(me.rep >= 35, `Respect 35 (${me.rep})`) + line(capo && capo.op >= 40, `Ton capo à +40 (${capo ? capo.op : "-"})`) + line(Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8, "Une branche à 8");
-  else if (me.rank === 2) h += line(me.weeksInRank >= 30, `30 semaines à ce rang (${me.weeksInRank})`) + line(me.rep >= 60, `Respect 60 (${me.rep})`) + line(capo && capo.op >= 55, `Ton capo à +55 (${capo ? capo.op : "-"})`) + line(boss && boss.op >= 20, `Le boss à +20 (${boss ? boss.op : "-"})`);
+  else if (me.rank === 1) h += line(me.monthsInRank >= 4, `4 mois comme associé (${me.monthsInRank})`) + line(me.rep >= 35, `Respect 35 (${me.rep})`) + line(capo && capo.op >= 40, `Ton capo à +40 (${capo ? capo.op : "-"})`) + line(Math.max(me.sk.muscle, me.sk.business, me.sk.influence) >= 8, "Une branche à 8");
+  else if (me.rank === 2) h += line(me.monthsInRank >= 7, `7 mois à ce rang (${me.monthsInRank})`) + line(me.rep >= 60, `Respect 60 (${me.rep})`) + line(capo && capo.op >= 55, `Ton capo à +55 (${capo ? capo.op : "-"})`) + line(boss && boss.op >= 20, `Le boss à +20 (${boss ? boss.op : "-"})`);
   else h += `<p style="font-size:13.5px;margin:4px 0">Tu es au sommet de l'étape 1. La suite (complots, secrets, prendre la place du boss) arrive bientôt.</p>`;
   return h;
 }
@@ -1435,7 +1868,7 @@ function vOptions() {
     <article class="paper pp"><div class="lab">Nouvelle partie</div><p>Recommencer avec un nouveau personnage. La partie actuelle sera effacée (télécharge-la avant si tu veux la garder).</p><button class="btn" data-act="newGame">Nouvelle partie</button></article>
     <article class="paper pp"><div class="lab">À propos</div><p>Sang &amp; Whisky, étape 1 « La rue ». Personnages, familles et ville sont inventés ; l'époque de la Prohibition sert de décor. Les prochaines étapes : complots et secrets, devenir boss, ta lignée.</p></article></div>`;
 }
-function vOver() { return `<article class="paper pp" style="max-width:720px;margin:20px auto;text-align:center"><div class="lab">${esc(E.fmtDate(S.over.date))}</div><h2 style="font:900 40px/1.05 var(--head);margin:10px 0">${esc(S.me.first)} ${esc(S.me.last)}</h2><p>${esc(S.over.why)}</p><p class="dim">${esc(E.rankLabel(S))}, ${S.me.age} ans, ${S.week} semaines dans la pègre de ${esc(C.CITY)}.</p><button class="btn pri" data-act="newGame">Nouvelle vie</button></article>${vCarnet()}`; }
+function vOver() { return `<article class="paper pp" style="max-width:720px;margin:20px auto;text-align:center"><div class="lab">${esc(E.fmtDate(S.over.date))}</div><h2 style="font:900 40px/1.05 var(--head);margin:10px 0">${esc(S.me.first)} ${esc(S.me.last)}</h2><p>${esc(S.over.why)}</p><p class="dim">${esc(E.rankLabel(S))}, ${S.me.age} ans, ${S.turn} mois dans la pègre de ${esc(C.CITY)}.</p><button class="btn pri" data-act="newGame">Nouvelle vie</button></article>${vCarnet()}`; }
 
 /* ---------- Création ---------- */
 function vStart() {
@@ -1489,7 +1922,7 @@ const ACT = {
   closePerson() { ui.person = null; renderOv(); },
   net(d) { ui.net = d.v; render(); },
   issue(d) { ui.issue = Number(d.i); render(); },
-  endWeek() { const r = E.endWeek(S); if (!r || r.blocked) { ui.view = "week"; render(); return; } save(); ui.issue = 0; ui.view = S.over ? "week" : "journal"; render(); window.scrollTo(0, 0); },
+  endWeek() { const r = E.endTurn(S); if (!r || r.blocked) { ui.view = "week"; render(); return; } save(); ui.issue = 0; ui.view = S.over ? "week" : "journal"; render(); window.scrollTo(0, 0); },
   newGame() { if (S && !S.over && !confirm("Effacer la partie en cours et recommencer ?")) return; try { localStorage.removeItem(KEY); } catch (e) { } S = null; ui.start = null; render(); },
   export() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = `sang-et-whisky-${S.me.first}-${S.date}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
 };
